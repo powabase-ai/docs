@@ -193,8 +193,8 @@ Common shapes:
 | `"insufficient_credits"` with `balance: 0` | Free-tier cap hit. The 402 from `check_balance_or_503`. Top up or grant the project credits. |
 | `"billing service unreachable"` | 503 from `check_balance_or_503` (fail-closed). The billing service is down — retry. |
 | `"Missing API Key"` or `"provider_key_decrypt_failed"` | The agent's model has neither a BYOK key nor a platform env key. Set a key in Settings → LLM Provider Keys. |
-| `"Exa API key not configured"` | `web_search` tool called without `EXA_API_KEY` setting. Set in Studio → Settings → Tools. |
-| `"Sandbox is not configured"` | `code_execute` called but `CODE_SANDBOX_URL` env not set on the platform. Operator issue. |
+| `"Web search is currently unavailable"` / `"Web scraping is currently unavailable"` | The platform's Exa or Firecrawl key is missing. On managed cloud this is a platform issue: contact support. Self-hosted: set `EXA_API_KEY` / `FIRECRAWL_API_KEY` in the environment. |
+| `"Code execution is currently unavailable"` | `code_execute` called but `CODE_SANDBOX_URL` env not set on the platform. On managed cloud this is a platform issue: contact support. Self-hosted: configure a sandbox. |
 | `"Doom loop detected"` | The agent called the same tool with the same args 3 times in a row. Usually means the LLM is misreading the tool's response. Inspect the tool's `result` in `tool_calls`. |
 | `"Output truncated"` after 3 retries | LLM hit max_tokens repeatedly and continuation prompts didn't help. Increase max_tokens or shorten the system prompt. |
 | Empty `output_messages` but `status: completed` | Often means a multimodal context was sent to a non-multimodal model. Check the model's capabilities. |
