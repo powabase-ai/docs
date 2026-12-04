@@ -12,7 +12,7 @@ Every route on this page requires the project's service role key. A signed-in us
 
 Setting keys come from the registry as-is. Most use `UPPER_SNAKE_CASE` (e.g. `EXTRACTION_DEFAULT_METHOD`, `COPILOT_TEMPERATURE`), with a few historical lowercase keys (e.g. `copilot_model`). All values are persisted as strings, so when sending bools or numbers, stringify them (`"true"`, `"0.7"`).
 
-Categories defined by the registry: `copilot`, `agents`, `tools`, `knowledge-indexing`, `knowledge-retrieval`, `compaction`, `sources`.
+Categories defined by the registry: `copilot`, `agents`, `tools`, `knowledge-indexing`, `knowledge-retrieval`, `sources`.
 
 ## Common Patterns
 
@@ -102,7 +102,7 @@ curl -X DELETE '{BASE_URL}/api/settings/EXTRACTION_DEFAULT_METHOD' -H "apikey: {
 Remove every override in a category at once. Returns the list of keys that were reset.
 
 <ParamField body="category" type="string" required>
-One of the registry categories: `copilot`, `agents`, `tools`, `knowledge-indexing`, `knowledge-retrieval`, `compaction`, `sources`. Unknown categories return 400.
+One of the registry categories: `copilot`, `agents`, `tools`, `knowledge-indexing`, `knowledge-retrieval`, `sources`. Unknown categories return 400.
 </ParamField>
 
 <RequestExample>
@@ -133,28 +133,31 @@ curl -X POST '{BASE_URL}/api/settings/reset-category' -H "apikey: {API_KEY}" -H 
 
 A high-level map of what's in the registry. The authoritative source for current defaults, types, and validation rules is `GET /api/settings` against your project. These tables tell you what each key controls so you can find the right knob without round-tripping.
 
-### copilot (8 keys)
+### copilot (9 keys)
 
 | Key | Controls |
 | --- | --- |
-| `copilot_model` | LLM used by the workflow copilot (one of `COPILOT_MODEL_OPTIONS`). Default `gpt-5.2`. |
+| `copilot_model` | LLM used by the workflow copilot (one of `COPILOT_MODEL_OPTIONS`). Default `claude-opus-4-6`. |
 | `COPILOT_TEMPERATURE` | Sampling temperature for the copilot ReAct loop. Default `0.7`. |
 | `COPILOT_MAX_STEPS` | Max ReAct iterations before the copilot is forced to respond. Default `25`. |
+| `COPILOT_REASONING_EFFORT` | Reasoning effort sent to reasoning-capable copilot models; ignored by models without reasoning support. Default `medium`. |
 | `MAX_BLOCK_NAME_LEN` | Block display names truncated to this length before injection into the prompt. |
 | `MAX_CONFIG_VALUE_LEN` | Single config-value truncation cap (e.g., a large system prompt). |
 | `MAX_TOTAL_STATE_LEN` | Hard cap on the total serialized workflow state passed to the copilot. |
 | `MAX_CONFIG_DEPTH` | Recursion depth limit when truncating nested config dicts. |
 | `SYSTEM_PROMPT_TRUNCATE` | Char limit when the copilot fetches an agent's system prompt via `get_asset_details`. |
 
-### agents (3 keys)
+### agents (5 keys)
 
 | Key | Controls |
 | --- | --- |
-| `AGENT_DEFAULT_MODEL` | Model used when an agent row has no model set. |
+| `AGENT_DEFAULT_MODEL` | Model used when an agent row has no model set. Default `gpt-5.4-mini`. |
 | `DEFAULT_MAX_CONTEXT_TOKENS` | Context token budget for RAG retrievals when not overridden per request. |
 | `DELEGATE_MAX_STEPS` | ReAct step cap for sub-agent (delegate tool) runs. |
+| `MAX_CONCURRENT_RUNS` | Max agent, orchestration and workflow run requests in flight at once in the project; over the limit a run request gets `429` with `Retry-After`. `0` (default) turns the limit off. |
+| `RUN_STALE_AFTER_SECONDS` | An agent or orchestration run still `running` this long after it started is marked failed once no API process is running it any more. Default `1800`. |
 
-### tools (13 keys)
+### tools (12 keys)
 
 | Key | Controls |
 | --- | --- |
@@ -162,7 +165,6 @@ A high-level map of what's in the registry. The authoritative source for current
 | `MCP_TOOL_TIMEOUT` | Timeout for MCP `tools/call` requests. Default `30`. |
 | `MAX_TOOL_OUTPUT_LENGTH` | Custom Tool response char cap. Default `10000`. |
 | `DEFAULT_MAX_RESULT_CHARS` | Outer truncation cap applied after tool execution. Default `50000`. |
-| `FIRECRAWL_API_BASE` | Firecrawl endpoint used by `web_scrape` and URL import. Leave at the default on managed cloud. |
 | `FIRECRAWL_RATE_LIMIT_PER_MINUTE` | Max Firecrawl requests per minute for this project (`web_scrape` and URL import). Default `30`. |
 | `EXA_RATE_LIMIT_PER_MINUTE` | Max Exa requests per minute for this project (`web_search`). Default `60`. |
 | `WORKFLOW_EXECUTIONS_PER_MINUTE` | Max workflow executions per minute with the service role key. End users are limited to 20 per minute each. Default `120`. |
@@ -172,7 +174,7 @@ A high-level map of what's in the registry. The authoritative source for current
 | `VISION_TIMEOUT` | Per-image vision call timeout. |
 | `VISION_MAX_WORKERS` | Concurrent vision-call worker pool. |
 
-There is no setting for the Exa or Firecrawl API key. On managed cloud the platform provides both and bills each call in credits; self-hosted deployments set `EXA_API_KEY` and `FIRECRAWL_API_KEY` as environment variables.
+There is no setting for the Exa or Firecrawl API key, or for the Firecrawl endpoint. On managed cloud the platform provides them and bills each call in credits. Self-hosted deployments set them as environment variables: `EXA_API_KEY`, `FIRECRAWL_API_KEY`, and optionally `FIRECRAWL_API_BASE` for a self-hosted Firecrawl (including `/v1`, e.g. `http://firecrawl:3002/v1`; default `https://api.firecrawl.dev/v1`).
 
 ### knowledge-indexing (41 keys)
 
@@ -185,7 +187,7 @@ Covers chunking, embedding model selection, PageIndex tree-search params, GraphI
 - **Doc2JSON strategy** (8 keys): `DOC2JSON_*` for window size, overlap, extraction model, image use, retries
 - **Cross-cutting**: `EXTRACTION_DEFAULT_METHOD` (`mistral`/`paddleocr`/`lighton`/`opendataloader`/`fitz`/`pdfplumber`/`auto`), `EMBEDDING_MAX_TOKENS_PER_BATCH`, `BM25_AUTO_INDEXING`
 
-### knowledge-retrieval (19 keys)
+### knowledge-retrieval (26 keys)
 
 | Key | Controls |
 | --- | --- |
@@ -201,16 +203,13 @@ Covers chunking, embedding model selection, PageIndex tree-search params, GraphI
 | `PAGEINDEX_RETRIEVAL_MODEL` | Retrieval-time model for PageIndex tree search. |
 | `MAX_SEARCH_WORKERS` | Concurrent retrieval worker pool. |
 | `DROPPED_ITEM_TEXT_LIMIT` | Char limit when logging dropped retrieval items for debugging. |
-
-### compaction (5 keys)
-
-| Key | Controls |
-| --- | --- |
-| `DEFAULT_COMPACTION_MODEL` | LLM used to summarize older session messages when context grows past budget. |
-| `COMPACTION_KEEP_LAST_N` | Number of most recent messages preserved verbatim. |
-| `CHARS_PER_TOKEN` | Heuristic char→token ratio used in budget calculations. |
-| `COMPACTION_MAX_OUTPUT_TOKENS` | Output cap for the compaction summary. |
-| `COMPACTION_BUFFER` | Token buffer kept free after compaction. |
+| `BM25_FALLBACK_TIMEOUT_MS` | Time limit for the SQL keyword search used while a knowledge base has no BM25 index. Past it, hybrid search returns its vector results alone and `full_text` search returns 503. Default `10000`. |
+| `BM25_MOVE_LONG_HOLDER_SECONDS` | A transaction open longer than this that holds a lock a BM25 partition move needs makes the move retry later instead of blocking writes. Default `5`. |
+| `BM25_PG_SEARCH_CONCURRENT_BUILD_SAFE` | Declares that a self-built pg_search contains the concurrent-build fix (paradedb#6211), so BM25 indexes may be built while the table takes writes. Default `false`. |
+| `VECTOR_PER_KB_INDEX_MIN_ROWS` | A knowledge base with at least this many embeddings gets a vector index of its own, built in the background. Default `50000`. |
+| `VECTOR_PER_KB_INDEX_DROP_ROWS` | A knowledge base that falls below this many embeddings has its own vector index dropped again. Default `25000`. |
+| `VECTOR_EXACT_SEARCH_MAX_ROWS` | A knowledge base with no index of its own and at most this many embeddings is searched exactly. `0` turns exact search off. Default `5000`. |
+| `VECTOR_INDEX_MAINTENANCE_WORK_MEM_MB` | `maintenance_work_mem` for a per-knowledge-base vector index build. Default `128`. |
 
 ### sources (4 keys)
 

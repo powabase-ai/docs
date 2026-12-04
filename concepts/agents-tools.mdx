@@ -69,7 +69,7 @@ Most builtin tools work without setup. If a prerequisite is missing, the tool re
 | --- | --- | --- |
 | `database_query` / `database_write` | A table list (`config_override.schemas`) on the tool assignment | Set it when you assign the tool. The platform creates the agent's database login and its grants for you. |
 | `http_request` | — | No setup. |
-| `code_execute` | A code sandbox service (`CODE_SANDBOX_URL`, optional `CODE_SANDBOX_API_KEY`) | Platform-level env var — set by the platform team for managed cloud; self-host operators configure their own sandbox. Without it the tool returns `"Code sandbox is not configured"`. |
+| `code_execute` | A code sandbox service (`CODE_SANDBOX_URL`, optional `CODE_SANDBOX_API_KEY`) | Platform-level env var — set by the platform team for managed cloud; self-host operators configure their own sandbox. Without it the tool returns `"Code execution is currently unavailable. Please try again later."`. |
 | `storage_read` / `storage_write` | — | No setup. Uses the project's Storage service, with the end user's token or the Service Role key depending on who started the run. |
 | `web_search` | An Exa API key | No setup on managed cloud: the platform provides the key and bills each search in credits. Self-host operators set the `EXA_API_KEY` env var. |
 | `web_scrape` | A Firecrawl API key (and optional `VISION_MODEL` if `include_images: true`) | No setup on managed cloud: the platform provides the key and bills each scrape in credits. Self-host operators set the `FIRECRAWL_API_KEY` env var. `VISION_MODEL` defaults to `gpt-5-mini`; change it in Studio → Settings → Tools or with `PUT /api/settings`. |
