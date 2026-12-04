@@ -121,7 +121,7 @@ curl -X POST '{BASE_URL}/api/sources/import-from-storage' \
 
 ### POST /api/sources/import-url
 
-Import content from web URLs. mode='urls' imports a fixed list, mode='crawl' spiders from a seed URL, mode='sitemap' parses a sitemap XML. Requires Firecrawl API key to be configured in project settings.
+Import content from web URLs. mode='urls' imports a fixed list, mode='crawl' spiders from a seed URL, mode='sitemap' parses a sitemap XML. Scraping runs through Firecrawl; on managed cloud the platform provides the Firecrawl key and each scraped page is billed in credits, so there is nothing to configure. Self-hosted deployments set the `FIRECRAWL_API_KEY` environment variable.
 
 <RequestExample>
 

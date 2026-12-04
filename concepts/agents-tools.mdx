@@ -36,8 +36,8 @@ The platform provides eight builtin tools. Assign them to an agent by name via P
 | code_execute | Run Python or JavaScript in a sandboxed environment | Delegated to external sandbox service. Default 30-second timeout, configurable per call. |
 | storage_read | List and download files from project storage buckets | Binary files return a signed URL instead of content. Supports list (with prefix/limit/offset) and download operations. Acts as the end user on their runs; never reaches the internal `sources` bucket. |
 | storage_write | Upload text content to project storage buckets | UTF-8 text content only. Returns path and file size. Acts as the end user on their runs; never reaches the internal `sources` bucket. |
-| web_search | Search the web using Exa.ai. Five `search_type` modes (`auto`, `neural`, `keyword`, plus the agentic `deep` and `deep-reasoning` tiers), domain filters, date ranges, category filter, and content depth control | Results capped at 20K-50K chars by content mode. 1-10 results. Requires EXA_API_KEY. `deep` / `deep-reasoning` are slower and bill at higher tiers — see below. |
-| web_scrape | Extract content from web pages as clean markdown, with optional AI vision image analysis | Results capped at 200K chars. Supports markdown/HTML/links formats. include_images uses gpt-4.1-mini vision. Direct image URLs bypass Firecrawl. Requires FIRECRAWL_API_KEY. |
+| web_search | Search the web using Exa.ai. Five `search_type` modes (`auto`, `neural`, `keyword`, plus the agentic `deep` and `deep-reasoning` tiers), domain filters, date ranges, category filter, and content depth control | Results capped at 20K-50K chars by content mode. 1-10 results. `deep` / `deep-reasoning` are slower and bill at higher tiers — see below. |
+| web_scrape | Extract content from web pages as clean markdown, with optional AI vision image analysis | Results capped at 200K chars. Supports markdown/HTML/links formats. include_images uses the `VISION_MODEL` setting (default `gpt-5-mini`). Direct image URLs bypass Firecrawl. |
 
 <Warning>
 **`http_request` has no SSRF protection.** Unlike Custom Tools (below), the builtin `http_request` tool calls the URL the agent supplies directly, with no allow-list and no validation against internal addresses. An agent given `http_request` can reach RFC1918 ranges, `localhost`, and cloud metadata endpoints (e.g. `169.254.169.254`). Only enable `http_request` for agents whose model + prompt you trust, or use a Custom Tool with a fixed `endpoint` instead. Custom Tools enforce SSRF via `validate_url` on the endpoint URL.
@@ -58,12 +58,12 @@ The `web_search` tool accepts a `search_type` argument that selects how Exa runs
 The other `web_search` arguments apply to every mode: `num_results` (1–10, default 5), `include_domains` / `exclude_domains`, `start_date` / `end_date` (ISO 8601 published-date bounds), `category` (`company`, `news`, `research paper`, `tweet`, `github`, `wikipedia`, `personal site`), and `content_mode` (`highlights` default, `compact_text`, or `full_text`).
 
 <Note>
-**Billing follows the mode.** A standard search bills the `web_search` action; `deep` bills `web_search_deep` and `deep-reasoning` bills `web_search_deep_reasoning`, both priced higher than a standard search. The tier is resolved from the actual `search_type` sent to Exa, including when you pin `search_type` in an agent's tool config, so a deep search always bills the deep rate, never the standard one. Exact per-action prices live on the [pricing page](https://powabase.ai). If the search fails for a platform-side reason (5xx, 429, timeout, or a missing `EXA_API_KEY`), the call is **not** billed; only tenant-fault 4xx errors stay billed.
+**Billing follows the mode.** A standard search bills the `web_search` action; `deep` bills `web_search_deep` and `deep-reasoning` bills `web_search_deep_reasoning`, both priced higher than a standard search. The tier is resolved from the actual `search_type` sent to Exa, including when you pin `search_type` in an agent's tool config, so a deep search always bills the deep rate, never the standard one. Exact per-action prices live on the [pricing page](https://powabase.ai). If the search fails for a platform-side reason (5xx, 429, timeout, or search being unavailable), the call is **not** billed; only tenant-fault 4xx errors stay billed.
 </Note>
 
 #### Tool prerequisites
 
-Some builtin tools need an API key or sandbox configured before they'll work. If the prerequisite is missing, the tool returns a JSON error message to the agent (e.g. `"Exa API key not configured. Set it in Settings > Tools."`) rather than throwing.
+Most builtin tools work without setup. If a prerequisite is missing, the tool returns a JSON error message to the agent (e.g. `"Web search is currently unavailable. Please try again later."`) rather than throwing.
 
 | Tool | What it needs | Where to set it |
 | --- | --- | --- |
@@ -71,10 +71,10 @@ Some builtin tools need an API key or sandbox configured before they'll work. If
 | `http_request` | — | No setup. |
 | `code_execute` | A code sandbox service (`CODE_SANDBOX_URL`, optional `CODE_SANDBOX_API_KEY`) | Platform-level env var — set by the platform team for managed cloud; self-host operators configure their own sandbox. Without it the tool returns `"Code sandbox is not configured"`. |
 | `storage_read` / `storage_write` | — | No setup. Uses the project's Storage service, with the end user's token or the Service Role key depending on who started the run. |
-| `web_search` | `EXA_API_KEY` setting | Studio → Settings → Tools, or `PUT /api/settings/EXA_API_KEY` |
-| `web_scrape` | `FIRECRAWL_API_KEY` setting (and optional `VISION_MODEL` if `include_images: true`) | Studio → Settings → Tools, or `PUT /api/settings/FIRECRAWL_API_KEY`. `VISION_MODEL` defaults to `gpt-4.1-mini`. |
+| `web_search` | An Exa API key | No setup on managed cloud: the platform provides the key and bills each search in credits. Self-host operators set the `EXA_API_KEY` env var. |
+| `web_scrape` | A Firecrawl API key (and optional `VISION_MODEL` if `include_images: true`) | No setup on managed cloud: the platform provides the key and bills each scrape in credits. Self-host operators set the `FIRECRAWL_API_KEY` env var. `VISION_MODEL` defaults to `gpt-5-mini`; change it in Studio → Settings → Tools or with `PUT /api/settings`. |
 
-If you're enabling these via API rather than the Studio, set them with `PUT /api/settings/{key}`. See [Settings API](/api-reference/settings).
+The Exa and Firecrawl keys are not project settings, so there is nothing to set for them in Studio or through `PUT /api/settings`. See [Settings API](/api-reference/settings) for the settings you can change.
 
 ### Custom Tools
 

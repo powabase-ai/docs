@@ -154,7 +154,7 @@ A high-level map of what's in the registry. The authoritative source for current
 | `DEFAULT_MAX_CONTEXT_TOKENS` | Context token budget for RAG retrievals when not overridden per request. |
 | `DELEGATE_MAX_STEPS` | ReAct step cap for sub-agent (delegate tool) runs. |
 
-### tools (12 keys)
+### tools (13 keys)
 
 | Key | Controls |
 | --- | --- |
@@ -162,14 +162,17 @@ A high-level map of what's in the registry. The authoritative source for current
 | `MCP_TOOL_TIMEOUT` | Timeout for MCP `tools/call` requests. Default `30`. |
 | `MAX_TOOL_OUTPUT_LENGTH` | Custom Tool response char cap. Default `10000`. |
 | `DEFAULT_MAX_RESULT_CHARS` | Outer truncation cap applied after tool execution. Default `50000`. |
-| `EXA_API_KEY` | Required for `web_search` builtin. Secret. |
-| `FIRECRAWL_API_KEY` | Required for `web_scrape` builtin. Secret. |
-| `FIRECRAWL_API_BASE` | Override the Firecrawl endpoint (self-hosted Firecrawl). |
-| `VISION_MODEL` | Model used for `web_scrape include_images: true`. Default `gpt-4.1-mini`. |
+| `FIRECRAWL_API_BASE` | Firecrawl endpoint used by `web_scrape` and URL import. Leave at the default on managed cloud. |
+| `FIRECRAWL_RATE_LIMIT_PER_MINUTE` | Max Firecrawl requests per minute for this project (`web_scrape` and URL import). Default `30`. |
+| `EXA_RATE_LIMIT_PER_MINUTE` | Max Exa requests per minute for this project (`web_search`). Default `60`. |
+| `WORKFLOW_EXECUTIONS_PER_MINUTE` | Max workflow executions per minute with the service role key. End users are limited to 20 per minute each. Default `120`. |
+| `VISION_MODEL` | Model used for `web_scrape include_images: true`. Default `gpt-5-mini`. |
 | `WEB_SCRAPE_MAX_CHARS` | Per-page char cap for `web_scrape`. Default `200000`. |
 | `WEB_SCRAPE_MAX_IMAGES` | Image-analysis count limit per scrape. |
 | `VISION_TIMEOUT` | Per-image vision call timeout. |
 | `VISION_MAX_WORKERS` | Concurrent vision-call worker pool. |
+
+There is no setting for the Exa or Firecrawl API key. On managed cloud the platform provides both and bills each call in credits; self-hosted deployments set `EXA_API_KEY` and `FIRECRAWL_API_KEY` as environment variables.
 
 ### knowledge-indexing (41 keys)
 
