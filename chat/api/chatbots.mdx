@@ -1,0 +1,317 @@
+---
+title: "Chatbots"
+description: "List, create, update and delete chatbots, and configure their default agent and chat widget through meta settings."
+icon: "robot"
+---
+
+A chatbot is one assistant in your workspace, with its own knowledge, agents, conversations and chat widget. The examples use `BASE_URL` and `headers` from [Authentication](/chat/authentication#set-up-a-client).
+
+## The chatbot object
+
+Every chatbot route returns chatbots in this shape:
+
+```json
+{
+  "uuid": "8c1f5a2e-7d3b-4e9a-b6c4-1a2b3c4d5e6f",
+  "name": "Support bot",
+  "created_at": "2026-12-01T10:02:11.204000+00:00",
+  "modified_at": "2026-12-03T16:45:09.871000+00:00",
+  "meta": {
+    "status": "ready",
+    "public_id": "cb_4Fq9ZxT2mLp7Rb1K",
+    "visibility": "public",
+    "domains": ["www.example.com"],
+    "all_domains_allowed": false,
+    "rate_limit": [20, 240],
+    "rate_limit_message": "Too many messages in a row. Please wait a moment.",
+    "show_citations": true,
+    "prompt": "You are the support assistant for Example Inc. Answer from the knowledge you are given.",
+    "temperature": 0.2
+  }
+}
+```
+
+| Field | Description |
+|---|---|
+| `meta.status` | `ready` for a chatbot you can use. |
+| `meta.public_id` | The chatbot's public id, used by its chat widget. |
+| `meta.visibility` | `public` while the chat widget is live, otherwise `private`. |
+| `meta.domains` | The allowed domains saved for the widget. |
+| `meta.all_domains_allowed` | `true` when the widget is live with no allowed domains, so any site may embed it. |
+| `meta.rate_limit` | `[messages, seconds]`: the most messages a visitor may send in that many seconds. Left out when the chatbot has no visitor rate limit. |
+| `meta.rate_limit_message` | What visitors read when they reach the rate limit. |
+| `meta.show_citations` | Whether answers show their sources. |
+| `meta.prompt`, `meta.temperature` | The default agent's instructions and temperature. |
+
+### GET /api/v1/chatbots
+
+List the workspace's chatbots, oldest first.
+
+<CodeGroup>
+
+```python Python
+chatbots = requests.get(f"{BASE_URL}/chatbots", headers=headers).json()
+```
+
+```typescript TypeScript
+const chatbots = await (await fetch(`${BASE_URL}/chatbots`, { headers })).json();
+```
+
+```bash cURL
+curl https://api.chat.powabase.ai/api/v1/chatbots \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY"
+```
+
+</CodeGroup>
+
+The response is a list of [chatbot objects](#the-chatbot-object).
+
+### GET /api/v1/chatbot/\{uuid\}
+
+Get one chatbot.
+
+<ParamField path="uuid" type="string" required>
+The chatbot's `uuid`.
+</ParamField>
+
+<CodeGroup>
+
+```python Python
+chatbot = requests.get(f"{BASE_URL}/chatbot/{chatbot_uuid}", headers=headers).json()
+```
+
+```typescript TypeScript
+const chatbot = await (await fetch(`${BASE_URL}/chatbot/${chatbotUuid}`, { headers })).json();
+```
+
+```bash cURL
+curl https://api.chat.powabase.ai/api/v1/chatbot/$CHATBOT_UUID \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY"
+```
+
+</CodeGroup>
+
+The response is a [chatbot object](#the-chatbot-object).
+
+### POST /api/v1/chatbot/create
+
+Create a chatbot. The chatbot gets its knowledge base and default agent, as a chatbot created in the app does. Your plan's chatbot limit applies: past it, the route answers `403`.
+
+Send the chatbot's settings as top-level keys next to `name`. See [Meta settings](#meta-settings).
+
+<ParamField body="name" type="string" required>
+The chatbot's name, 1 to 250 characters.
+</ParamField>
+
+<ParamField body="prompt" type="string">
+The default agent's instructions, at most 8,000 characters.
+</ParamField>
+
+<ParamField body="temperature" type="number">
+The default agent's temperature, 0 to 1.
+</ParamField>
+
+<ParamField body="model" type="string">
+The default agent's model: a `name` from [`GET /api/v1/agent/models`](/chat/api/workspace-and-models). Any other value answers `422`.
+</ParamField>
+
+<ParamField body="visibility" type="string" default="public">
+`public` or `hybrid` publishes the widget, `private` saves it as a draft. See [Publishing the widget](#publishing-the-widget).
+</ParamField>
+
+<CodeGroup>
+
+```python Python
+chatbot = requests.post(
+    f"{BASE_URL}/chatbot/create",
+    headers=headers,
+    json={
+        "name": "Support bot",
+        "prompt": "You are the support assistant for Example Inc.",
+        "temperature": 0.2,
+        "domains": ["www.example.com"],
+        "display_name": "Example support",
+        "initial_messages": ["Hi! How can I help?"],
+    },
+).json()
+```
+
+```typescript TypeScript
+const chatbot = await (
+  await fetch(`${BASE_URL}/chatbot/create`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      name: "Support bot",
+      prompt: "You are the support assistant for Example Inc.",
+      temperature: 0.2,
+      domains: ["www.example.com"],
+      display_name: "Example support",
+      initial_messages: ["Hi! How can I help?"],
+    }),
+  })
+).json();
+```
+
+```bash cURL
+curl -X POST https://api.chat.powabase.ai/api/v1/chatbot/create \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Support bot",
+    "prompt": "You are the support assistant for Example Inc.",
+    "temperature": 0.2,
+    "domains": ["www.example.com"],
+    "display_name": "Example support",
+    "initial_messages": ["Hi! How can I help?"]
+  }'
+```
+
+</CodeGroup>
+
+The response is the new [chatbot object](#the-chatbot-object).
+
+### POST /api/v1/chatbot/\{uuid\}/update
+
+Update a chatbot. Send at least one key: only the keys you send change. The body takes `name` and the same [meta settings](#meta-settings) as create.
+
+<ParamField path="uuid" type="string" required>
+The chatbot's `uuid`.
+</ParamField>
+
+<ParamField body="name" type="string">
+A new name, 1 to 250 characters.
+</ParamField>
+
+<ParamField body="prompt" type="string">
+The default agent's instructions.
+</ParamField>
+
+<ParamField body="temperature" type="number">
+The default agent's temperature, 0 to 1.
+</ParamField>
+
+<ParamField body="model" type="string">
+The default agent's model.
+</ParamField>
+
+If the chatbot's default agent was replaced by other agents in the app, sending `prompt`, `temperature` or `model` answers `409`. Change those settings on each agent with the [agent routes](/chat/api/agents-and-functions) instead.
+
+<CodeGroup>
+
+```python Python
+chatbot = requests.post(
+    f"{BASE_URL}/chatbot/{chatbot_uuid}/update",
+    headers=headers,
+    json={"name": "Support bot (EU)", "show_citations": False},
+).json()
+```
+
+```typescript TypeScript
+const chatbot = await (
+  await fetch(`${BASE_URL}/chatbot/${chatbotUuid}/update`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ name: "Support bot (EU)", show_citations: false }),
+  })
+).json();
+```
+
+```bash cURL
+curl -X POST https://api.chat.powabase.ai/api/v1/chatbot/$CHATBOT_UUID/update \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"name": "Support bot (EU)", "show_citations": false}'
+```
+
+</CodeGroup>
+
+The response is the updated [chatbot object](#the-chatbot-object).
+
+### DELETE /api/v1/chatbot/\{uuid\}/delete
+
+Delete a chatbot. It is gone from the API at once. Its knowledge, conversations and widget are removed in the background.
+
+<ParamField path="uuid" type="string" required>
+The chatbot's `uuid`.
+</ParamField>
+
+<CodeGroup>
+
+```python Python
+requests.delete(f"{BASE_URL}/chatbot/{chatbot_uuid}/delete", headers=headers)
+```
+
+```typescript TypeScript
+await fetch(`${BASE_URL}/chatbot/${chatbotUuid}/delete`, { method: "DELETE", headers });
+```
+
+```bash cURL
+curl -X DELETE https://api.chat.powabase.ai/api/v1/chatbot/$CHATBOT_UUID/delete \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY"
+```
+
+</CodeGroup>
+
+```json Response
+{"success": true}
+```
+
+## Meta settings
+
+Create and update take the chatbot's settings as top-level keys next to `name`. You can also nest them in a `meta` object; when a key is sent both ways, the top-level one wins.
+
+- `prompt`, `temperature` and `model` set the chatbot's default agent.
+- Every other key below is a chat widget setting. It is saved to the widget's draft, which is then published or kept as a draft (see [Publishing the widget](#publishing-the-widget)).
+
+A value the widget does not accept answers `400`, and nothing in the request is saved.
+
+| Key | Widget setting |
+|---|---|
+| `visibility` | Published (`public`, `hybrid`) or not (`private`). |
+| `domains` | The allowed domains: the sites that may embed the widget. |
+| `all_domains_allowed` | `true` lets any site embed the widget. See [Publishing the widget](#publishing-the-widget). |
+| `display_name` | The widget's title. |
+| `initial_messages` | The welcome messages: a list of texts. |
+| `suggested_prompts` | The suggested prompts: a list of texts, or of `{type, label, data, pre_canned_response}` objects. |
+| `suggested_prompts_view` | The prompt layout: `horizontal-single`, `horizontal-multi`, `vertical-start` or `vertical-end`. |
+| `show_suggested_prompt_icons` | Whether prompts show icons. |
+| `theme` | `light`, `dark` or `auto`. |
+| `chatbot_message_color`, `user_message_color` | The colours of answers and of the visitor's messages. |
+| `chat_bubble_color`, `chat_bubble_text_color` | The launcher's colour and text colour. |
+| `widget_vertical_align` | The widget's position: `left` or `right`. |
+| `open_by_default` | Open the widget on arrival: `off`, `on`, `desktop` or `mobile`. |
+| `show_initial_messages_time` | Seconds before the welcome messages pop up beside the launcher, `-1` for never. |
+| `textfield_placeholder` | The message box placeholder. An empty text leaves it unchanged. |
+| `show_citations`, `source_label` | Whether answers show their sources, and the caption above them. |
+| `access_source_data` | Whether visitors can open a cited source. |
+| `default_ai_error_message` | The fallback message shown when the chatbot cannot answer. |
+| `rate_limit`, `rate_limit_message` | The visitor rate limit as `[messages, seconds]`, and the message shown when it is reached. |
+| `message_credit_limit`, `credit_limit_message` | The chatbot's credit cap (`-1` for none), and the message shown when it is reached. |
+| `chat_history` | `{"enabled": true, "time": 30}`: the number of days a visitor's conversation is resumed on a later visit. `enabled: false` starts a new conversation each visit. |
+| `disclaimer` | `{"enabled", "description", "button_text"}`: a disclaimer visitors accept before chatting. |
+| `form` | `{"title", "description", "fields", "show_after_qa", "is_mandatory", "button_text"}`: the lead form. Its enabled `fields` are its questions (a `tel` field asks for a phone number). `show_after_qa` is the number of answers before the form is shown; `0` shows it before the chat. |
+| `custom_watermark` | `{"label", "url"}`: a custom watermark. Your plan must include custom watermarks, otherwise `403`. |
+| `message_avatar` | `{"enabled": true}` shows an avatar beside answers. |
+
+Other keys are accepted and ignored. These include images given as URLs (`profile_picture`, `button` and logos), `chat_size`, `font_style`, `time_zone`, `webhooks`, `webhook_auth`, `email_notifications`, `voice_config`, `type` and `create_default_agent`. Set images and these options in the app.
+
+## Publishing the widget
+
+The API saves widget settings to the widget's draft, then decides whether to publish (make live) the draft:
+
+- **On create**, the draft is published unless `visibility` is `private`.
+- **On update**, the draft is published when the widget is already live, or when the update sends `visibility` `public` or `hybrid`.
+
+The widget is opened to every site only when you ask for it:
+
+- With allowed domains in `domains`, the widget is published for those domains only.
+- With no allowed domains, the widget is published only when the request sends `all_domains_allowed: true`, or when the live widget already lets any site embed it. Otherwise the draft is saved and not published, and no site can embed the widget. A new chatbot's `domains` is `[]`.
+
+Publishing publishes the whole draft, including changes saved in the app and not yet published.
+
+`visibility: "private"` never takes a live widget offline: an update with it only saves the draft. Unpublishing through the API is not available yet.
+
+<Note>
+The API's own sessions and messages work whether or not the widget is published.
+</Note>

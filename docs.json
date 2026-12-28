@@ -171,6 +171,37 @@
             ]
           }
         ]
+      },
+      {
+        "tab": "Powabase Chat",
+        "groups": [
+          {
+            "group": "Getting started",
+            "pages": [
+              "chat/overview",
+              "chat/authentication"
+            ]
+          },
+          {
+            "group": "Concepts",
+            "pages": [
+              "chat/limits-and-errors",
+              "chat/messages-and-streaming"
+            ]
+          },
+          {
+            "group": "API reference",
+            "pages": [
+              "chat/api/workspace-and-models",
+              "chat/api/chatbots",
+              "chat/api/sessions-and-messages",
+              "chat/api/data-sources",
+              "chat/api/source-tags",
+              "chat/api/agents-and-functions",
+              "chat/api/zapier-and-make"
+            ]
+          }
+        ]
       }
     ]
   },

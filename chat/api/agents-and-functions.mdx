@@ -1,0 +1,615 @@
+---
+title: "Agents and functions"
+description: "Manage a chatbot's user-facing and background agents, its human escalation settings, and the functions agents call."
+icon: "diagram-project"
+---
+
+An agent is one of the chatbot's agents, as on its **AI agents** page in the app. Every change through the API is the same as a change on that page: the same plan limits (agents per chatbot, background agents per chatbot, functions per agent), the same models and the same checks. The chatbot's answers follow within moments, and `modified_at` changes at once.
+
+The examples use `BASE_URL` and `headers` from [Authentication](/chat/authentication#set-up-a-client).
+
+## The agent object
+
+```json
+{
+  "uuid": "d4e5f6a7-b8c9-4d0e-9f1a-2b3c4d5e6f7a",
+  "name": "Orders",
+  "prompt": "You help customers track and change their orders.",
+  "description": "Questions about an existing order",
+  "type": "user-facing",
+  "created_at": "2026-12-06T09:00:00.000000+00:00",
+  "modified_at": "2026-12-06T09:05:00.000000+00:00",
+  "enabled": true,
+  "meta": {"temperature": 0.0, "tags": [], "use_all_sources": true, "model": "gpt-5.4-mini"},
+  "data_source_uuids": [],
+  "tool_functions": [],
+  "variables": [
+    {
+      "name": "order_number",
+      "description": "The customer's order number",
+      "type": "string",
+      "example": "A-10234",
+      "default_value": null
+    }
+  ]
+}
+```
+
+| Field | Description |
+|---|---|
+| `type` | `user-facing`, `background` or `human-escalation`. See [Agent types](#agent-types). |
+| `prompt` | The agent's instructions. The labels agent and the collected-data agent have none and show `""`. |
+| `description` | When to use the agent: what the chatbot reads to choose an agent for a message. Not kept for background agents. |
+| `enabled` | Whether the agent is on. |
+| `meta.model` | The agent's model, a `name` from [`GET /api/v1/agent/models`](/chat/api/workspace-and-models). The agent runs at the model's default context size. |
+| `meta.temperature` | 0 to 2. |
+| `meta.tags` | A labels agent's labels. See [Variables and labels](#variables-and-labels). |
+| `meta.use_all_sources`, `data_source_uuids` | The sources a user-facing agent answers from. See [Knowledge](#knowledge). |
+| `tool_functions` | The agent's [functions](#functions). |
+| `variables` | A user-facing agent's variables. See [Variables and labels](#variables-and-labels). |
+
+## Agent types
+
+| `type` | What it is |
+|---|---|
+| `user-facing` | An agent that answers visitors. |
+| `background` | A custom background agent that runs on conversations. Created with `tags`, it is the chatbot's labels agent instead. |
+| `human-escalation` | The chatbot's human escalation settings. See [Human escalation](#human-escalation). |
+
+The `pre-canned`, `spam-defense` and `image-generator` types are not supported. Creating an agent of one of them answers `400`.
+
+Agents are created switched off: turn one on with `"enabled": true` on create or update. A user-facing agent created while the chatbot has no other enabled user-facing agent stays on. A chatbot's only enabled user-facing agent cannot be turned off or deleted (`409`).
+
+## Knowledge
+
+`use_all_sources` and `data_source_uuids` set the sources a user-facing agent answers from:
+
+- `use_all_sources: true`: every source of the chatbot.
+- A non-empty `data_source_uuids`: only those sources.
+- `use_all_sources: false` with `data_source_uuids: []`: no sources.
+- An empty `data_source_uuids` alone changes nothing.
+
+An agent limited by source tags in the app shows `use_all_sources: false` and no sources.
+
+## Variables and labels
+
+**Variables** belong to user-facing agents. They are the chatbot's variables, the data its conversations collect, and every user-facing agent shows all of them. Each variable is an object:
+
+```json
+{"name": "email", "description": "The visitor's email address", "type": "string", "example": "ann@example.com", "default_value": {"content": "", "static": 0}}
+```
+
+- `name`: lowercase letters, digits and `_`.
+- `type`: `string`, `number` or `boolean`. An email or choice variable made in the app shows as `string` and keeps its type.
+- `default_value`: `{"content", "static"}`; `static: 1` makes the value fixed.
+- Each variable you send is added, or changes the variable of the same name. None is removed.
+
+The chatbot's collected-data agent collects the variables. It is created, switched on, the first time you send variables to a chatbot that has none. Like every background agent, it uses message credits each time it runs on a conversation.
+
+**Labels** belong to background agents. Send `tags` when you create a background agent and it becomes the chatbot's labels agent, which labels each conversation from each label's criteria. A chatbot has one labels agent; creating a second answers `409`. Each tag is an object:
+
+```json
+{"name": "Shipping", "criteria": "The visitor asks about delivery", "color": "teal"}
+```
+
+- Each tag you send is added, or changes the label of the same name. None is removed.
+- `color`: `gray`, `red`, `orange`, `yellow`, `green`, `teal`, `blue` or `purple`. Any other value is `gray`.
+
+## Agents
+
+### GET /api/v1/chatbot/\{uuid\}/agents
+
+List a chatbot's agents: the user-facing agents, then the human escalation agent while escalation is on, then the background agents.
+
+<ParamField path="uuid" type="string" required>
+The chatbot's `uuid`.
+</ParamField>
+
+<CodeGroup>
+
+```python Python
+agents = requests.get(f"{BASE_URL}/chatbot/{chatbot_uuid}/agents", headers=headers).json()
+```
+
+```typescript TypeScript
+const agents = await (await fetch(`${BASE_URL}/chatbot/${chatbotUuid}/agents`, { headers })).json();
+```
+
+```bash cURL
+curl https://api.chat.powabase.ai/api/v1/chatbot/$CHATBOT_UUID/agents \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY"
+```
+
+</CodeGroup>
+
+The response is a list of [agent objects](#the-agent-object).
+
+### POST /api/v1/chatbot/\{uuid\}/agent/create
+
+Create an agent.
+
+<ParamField path="uuid" type="string" required>
+The chatbot's `uuid`.
+</ParamField>
+
+<ParamField body="name" type="string" required>
+The agent's name.
+</ParamField>
+
+<ParamField body="type" type="string" required>
+`user-facing`, `background` or `human-escalation`.
+</ParamField>
+
+<ParamField body="prompt" type="string">
+The agent's instructions. Required for `user-facing` and `background` agents.
+</ParamField>
+
+<ParamField body="description" type="string">
+When to use the agent. For `human-escalation`, when to hand the conversation to a person.
+</ParamField>
+
+<ParamField body="model" type="string">
+A model `name` from [`GET /api/v1/agent/models`](/chat/api/workspace-and-models). Without one, the default model is used (for a labels agent, the cheapest).
+</ParamField>
+
+<ParamField body="temperature" type="number" default="0">
+0 to 2.
+</ParamField>
+
+<ParamField body="enabled" type="boolean" default="false">
+Whether the agent is on. See [Agent types](#agent-types).
+</ParamField>
+
+<ParamField body="data_source_uuids" type="string[]">
+The sources a user-facing agent answers from. See [Knowledge](#knowledge).
+</ParamField>
+
+<ParamField body="use_all_sources" type="boolean">
+`true` to answer from every source.
+</ParamField>
+
+<ParamField body="variables" type="object[]">
+User-facing agents only: the chatbot's variables, at most 200. See [Variables and labels](#variables-and-labels).
+</ParamField>
+
+<ParamField body="tags" type="object[]">
+Background agents only: the chatbot's labels, at most 200. Makes the agent the labels agent.
+</ParamField>
+
+<ParamField body="human_escalation_settings" type="object">
+`human-escalation` only. See [Human escalation](#human-escalation).
+</ParamField>
+
+<CodeGroup>
+
+```python Python
+agent = requests.post(
+    f"{BASE_URL}/chatbot/{chatbot_uuid}/agent/create",
+    headers=headers,
+    json={
+        "name": "Orders",
+        "type": "user-facing",
+        "prompt": "You help customers track and change their orders.",
+        "description": "Questions about an existing order",
+        "enabled": True,
+        "variables": [{"name": "order_number", "description": "The customer's order number"}],
+    },
+).json()
+```
+
+```typescript TypeScript
+const agent = await (
+  await fetch(`${BASE_URL}/chatbot/${chatbotUuid}/agent/create`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      name: "Orders",
+      type: "user-facing",
+      prompt: "You help customers track and change their orders.",
+      description: "Questions about an existing order",
+      enabled: true,
+      variables: [{ name: "order_number", description: "The customer's order number" }],
+    }),
+  })
+).json();
+```
+
+```bash cURL
+curl -X POST https://api.chat.powabase.ai/api/v1/chatbot/$CHATBOT_UUID/agent/create \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Orders",
+    "type": "user-facing",
+    "prompt": "You help customers track and change their orders.",
+    "description": "Questions about an existing order",
+    "enabled": true
+  }'
+```
+
+</CodeGroup>
+
+The response is the new [agent object](#the-agent-object).
+
+### POST /api/v1/agent/\{uuid\}/update
+
+Update an agent. Send at least one field (`400` otherwise). The body takes any of the create fields except `type`, plus `enabled` and `use_all_sources`. `temperature` may also be sent as `temerature`.
+
+<ParamField path="uuid" type="string" required>
+The agent's `uuid`.
+</ParamField>
+
+<ParamField body="enabled" type="boolean">
+Turn the agent on or off.
+</ParamField>
+
+<ParamField body="prompt" type="string">
+New instructions. For the labels agent and the collected-data agent, only `""` is accepted.
+</ParamField>
+
+<CodeGroup>
+
+```python Python
+agent = requests.post(
+    f"{BASE_URL}/agent/{agent_uuid}/update",
+    headers=headers,
+    json={"temperature": 0.3, "use_all_sources": False, "data_source_uuids": [source_uuid]},
+).json()
+```
+
+```typescript TypeScript
+const agent = await (
+  await fetch(`${BASE_URL}/agent/${agentUuid}/update`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ temperature: 0.3, use_all_sources: false, data_source_uuids: [sourceUuid] }),
+  })
+).json();
+```
+
+```bash cURL
+curl -X POST https://api.chat.powabase.ai/api/v1/agent/$AGENT_UUID/update \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"enabled": false}'
+```
+
+</CodeGroup>
+
+The response is the updated [agent object](#the-agent-object).
+
+### POST /api/v1/agent/\{uuid\}/delete
+
+Delete an agent. The route also accepts `DELETE`. Deleting the human escalation agent switches escalation off.
+
+<ParamField path="uuid" type="string" required>
+The agent's `uuid`.
+</ParamField>
+
+<CodeGroup>
+
+```python Python
+requests.post(f"{BASE_URL}/agent/{agent_uuid}/delete", headers=headers)
+```
+
+```typescript TypeScript
+await fetch(`${BASE_URL}/agent/${agentUuid}/delete`, { method: "POST", headers });
+```
+
+```bash cURL
+curl -X POST https://api.chat.powabase.ai/api/v1/agent/$AGENT_UUID/delete \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY"
+```
+
+</CodeGroup>
+
+```json Response
+{"success": true}
+```
+
+## Human escalation
+
+A `human-escalation` agent is the chatbot's human escalation settings: the **Human escalation** section of the **AI agents** page. It lets the chatbot hand a conversation to a person. A chatbot has one, it always has the same `uuid`, and it is listed while escalation is on.
+
+- **Create** switches escalation on with the settings you send. Unlike other agents, it is not created off. While escalation is on, another create answers `409`.
+- Its `name`, `prompt`, `model` and `temperature` are not kept: it always shows as `Human escalation`, with no prompt.
+- `description` is when to hand the conversation to a person.
+- `{"enabled": false}` on update, or a delete, switches escalation off. The settings are kept, and a later create switches them on again.
+- It takes no functions (`400`).
+
+`human_escalation_settings` takes these fields. Fields you leave out keep their values, on create and on update.
+
+| Field | Description |
+|---|---|
+| `human_requested_message` | The message shown when a visitor asks for a person. |
+| `live_chat_start_announcement` | The message shown when a person joins. |
+| `live_chat_end_announcement` | The message shown when the person leaves. |
+| `monitored_messages` | Phrases that ask for a person, at most 50. |
+| `notifications_enabled` | Email notifications. |
+| `sound_enabled` | Sound notifications. |
+| `button_enabled`, `button_label` | A button visitors can press to ask for a person, and its label. |
+
+<CodeGroup>
+
+```python Python
+escalation = requests.post(
+    f"{BASE_URL}/chatbot/{chatbot_uuid}/agent/create",
+    headers=headers,
+    json={
+        "name": "Human escalation",
+        "type": "human-escalation",
+        "description": "The visitor asks for a refund or is upset",
+        "human_escalation_settings": {
+            "monitored_messages": ["talk to a person", "speak to someone"],
+            "button_enabled": True,
+            "button_label": "Talk to a person",
+        },
+    },
+).json()
+```
+
+```typescript TypeScript
+const escalation = await (
+  await fetch(`${BASE_URL}/chatbot/${chatbotUuid}/agent/create`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      name: "Human escalation",
+      type: "human-escalation",
+      description: "The visitor asks for a refund or is upset",
+      human_escalation_settings: {
+        monitored_messages: ["talk to a person", "speak to someone"],
+        button_enabled: true,
+        button_label: "Talk to a person",
+      },
+    }),
+  })
+).json();
+```
+
+```bash cURL
+curl -X POST https://api.chat.powabase.ai/api/v1/chatbot/$CHATBOT_UUID/agent/create \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Human escalation",
+    "type": "human-escalation",
+    "description": "The visitor asks for a refund or is upset",
+    "human_escalation_settings": {"button_enabled": true, "button_label": "Talk to a person"}
+  }'
+```
+
+</CodeGroup>
+
+```json Response
+{
+  "uuid": "e5f6a7b8-c9d0-4e1f-8a2b-3c4d5e6f7a8b",
+  "name": "Human escalation",
+  "prompt": "",
+  "description": "The visitor asks for a refund or is upset",
+  "type": "human-escalation",
+  "created_at": "2026-12-06T10:00:00.000000+00:00",
+  "modified_at": "2026-12-06T10:00:00.000000+00:00",
+  "enabled": true,
+  "meta": {"temperature": 0.0, "tags": [], "use_all_sources": true, "model": "gpt-5.4-mini"},
+  "data_source_uuids": [],
+  "human_escalation_settings": {
+    "human_requested_message": "A member of our team will join shortly.",
+    "live_chat_end_announcement": "The conversation with our team has ended.",
+    "live_chat_start_announcement": "You're now chatting with a member of our team.",
+    "monitored_messages": ["talk to a person", "speak to someone"],
+    "notifications_enabled": 1,
+    "sound_enabled": 1,
+    "button_enabled": 1,
+    "button_label": "Talk to a person"
+  },
+  "tool_functions": [],
+  "variables": []
+}
+```
+
+In the response, `notifications_enabled`, `sound_enabled` and `button_enabled` are `1` or `0`.
+
+## Functions
+
+A function is a custom tool that an agent can call: an HTTP endpoint of yours. Functions are the chatbot's tools, the **Tools** of its **AI agents** page. In the app, one tool can be used by several agents, so deleting a function deletes the tool for all of them.
+
+```json
+{
+  "uuid": "f6a7b8c9-d0e1-4f2a-9b3c-4d5e6f7a8b9c",
+  "name": "get_order_status",
+  "description": "Look up an order's delivery status by its order number",
+  "parameters": {
+    "type": "object",
+    "properties": {"order_number": {"type": "string", "description": "The order number"}},
+    "required": ["order_number"]
+  },
+  "headers": {"X-Api-Key": "********"},
+  "enabled": 1,
+  "external_url": "https://api.example.com/orders/status",
+  "method": "GET",
+  "created_at": "2026-12-06T11:00:00.000000+00:00",
+  "modified_at": "2026-12-06T11:00:00.000000+00:00",
+  "meta": {}
+}
+```
+
+| Field | Description |
+|---|---|
+| `name` | Letters, digits, `_` and `-`, at most 64 characters, unique in the chatbot in any case. A few names the chatbot uses itself are refused. |
+| `description` | What the function does: the agent reads it to decide when to call it. |
+| `parameters` | A JSON schema of type `object` for the function's arguments. `{}` is an object without properties; a schema without a `type` is an object. |
+| `headers` | Headers sent with each call, stored encrypted. Values are never returned: each shows as `********`. |
+| `enabled` | `1` or `0`. |
+| `external_url` | The address Powabase calls. It must resolve to public addresses (`400` otherwise). |
+| `method` | `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. |
+
+A chatbot has at most 50 functions, and an agent as many as your plan allows (`403`). The labels agent and the collected-data agent take no functions (`400`). A request that fails changes nothing.
+
+### POST /api/v1/agent/\{uuid\}/function/create
+
+Create a function and give it to the agent.
+
+<ParamField path="uuid" type="string" required>
+The agent's `uuid`.
+</ParamField>
+
+<ParamField body="name" type="string" required>
+The function's name.
+</ParamField>
+
+<ParamField body="description" type="string" required>
+What the function does.
+</ParamField>
+
+<ParamField body="external_url" type="string" required>
+The endpoint to call.
+</ParamField>
+
+<ParamField body="method" type="string" default="GET">
+`GET`, `POST`, `PUT`, `PATCH` or `DELETE`.
+</ParamField>
+
+<ParamField body="parameters" type="object" default="{}">
+A JSON schema for the arguments.
+</ParamField>
+
+<ParamField body="headers" type="object" default="{}">
+Headers to send, by name.
+</ParamField>
+
+<ParamField body="enabled" type="integer" default="1">
+`1` or `0`.
+</ParamField>
+
+<ParamField body="timeout_seconds" type="integer" default="30">
+Seconds a call may take, 1 to 120.
+</ParamField>
+
+<CodeGroup>
+
+```python Python
+function = requests.post(
+    f"{BASE_URL}/agent/{agent_uuid}/function/create",
+    headers=headers,
+    json={
+        "name": "get_order_status",
+        "description": "Look up an order's delivery status by its order number",
+        "external_url": "https://api.example.com/orders/status",
+        "method": "GET",
+        "parameters": {
+            "type": "object",
+            "properties": {"order_number": {"type": "string"}},
+            "required": ["order_number"],
+        },
+        "headers": {"X-Api-Key": os.environ["ORDERS_API_KEY"]},
+    },
+).json()
+```
+
+```typescript TypeScript
+const fn = await (
+  await fetch(`${BASE_URL}/agent/${agentUuid}/function/create`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      name: "get_order_status",
+      description: "Look up an order's delivery status by its order number",
+      external_url: "https://api.example.com/orders/status",
+      method: "GET",
+      parameters: {
+        type: "object",
+        properties: { order_number: { type: "string" } },
+        required: ["order_number"],
+      },
+      headers: { "X-Api-Key": process.env.ORDERS_API_KEY },
+    }),
+  })
+).json();
+```
+
+```bash cURL
+curl -X POST https://api.chat.powabase.ai/api/v1/agent/$AGENT_UUID/function/create \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "get_order_status",
+    "description": "Look up an order'"'"'s delivery status by its order number",
+    "external_url": "https://api.example.com/orders/status",
+    "parameters": {"type": "object", "properties": {"order_number": {"type": "string"}}, "required": ["order_number"]}
+  }'
+```
+
+</CodeGroup>
+
+The response is the new function object.
+
+### POST /api/v1/function/\{uuid\}/update
+
+Update a function. Send any of the create fields; the others keep their values.
+
+Sending `headers` replaces every header. To keep a header's value without knowing it, send it back as `********`.
+
+<ParamField path="uuid" type="string" required>
+The function's `uuid`.
+</ParamField>
+
+<CodeGroup>
+
+```python Python
+function = requests.post(
+    f"{BASE_URL}/function/{function_uuid}/update",
+    headers=headers,
+    json={"timeout_seconds": 60, "headers": {"X-Api-Key": "********", "X-Region": "eu"}},
+).json()
+```
+
+```typescript TypeScript
+const fn = await (
+  await fetch(`${BASE_URL}/function/${functionUuid}/update`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ timeout_seconds: 60, headers: { "X-Api-Key": "********", "X-Region": "eu" } }),
+  })
+).json();
+```
+
+```bash cURL
+curl -X POST https://api.chat.powabase.ai/api/v1/function/$FUNCTION_UUID/update \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"timeout_seconds": 60}'
+```
+
+</CodeGroup>
+
+The response is the updated function object.
+
+### POST /api/v1/function/\{uuid\}/delete
+
+Delete a function. It is removed from every agent that uses it.
+
+<ParamField path="uuid" type="string" required>
+The function's `uuid`.
+</ParamField>
+
+<CodeGroup>
+
+```python Python
+requests.post(f"{BASE_URL}/function/{function_uuid}/delete", headers=headers)
+```
+
+```typescript TypeScript
+await fetch(`${BASE_URL}/function/${functionUuid}/delete`, { method: "POST", headers });
+```
+
+```bash cURL
+curl -X POST https://api.chat.powabase.ai/api/v1/function/$FUNCTION_UUID/delete \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY"
+```
+
+</CodeGroup>
+
+```json Response
+{"success": true}
+```

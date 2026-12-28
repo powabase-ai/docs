@@ -1,0 +1,199 @@
+---
+title: "Powabase Chat API"
+description: "Manage your Powabase Chat chatbots, knowledge, agents and conversations from your own servers, and send messages to your chatbots over REST."
+icon: "comments"
+---
+
+The Powabase Chat API lets your backend do what you do in the [Powabase Chat app](https://chat.powabase.ai): create and configure chatbots, add knowledge, set up agents and their functions, open conversations, send messages and read transcripts. Every change goes through the same rules as the app, so plan limits, model choices and checks are the same in both.
+
+The API is a REST API over HTTPS with JSON bodies. It is built for server-to-server use: browsers on other sites cannot call it, so keep calls and keys on your server.
+
+## Base URL
+
+```text
+https://api.chat.powabase.ai
+```
+
+Every route is under `/api/v1`, for example `https://api.chat.powabase.ai/api/v1/chatbots`.
+
+## Get an API key
+
+1. Sign in to [chat.powabase.ai](https://chat.powabase.ai) as a workspace owner or admin.
+2. Open the workspace's **API keys** page and create a key.
+3. Copy the key. It starts with `pbc_` and is shown only once.
+
+A key belongs to the workspace and reaches all of its chatbots. Your plan must include API access. See [Authentication](/chat/authentication).
+
+## Make your first call
+
+These three steps list your chatbots, open a conversation with one of them and send it a message.
+
+<Steps>
+
+<Step title="List your chatbots">
+
+**Endpoint:** `GET /api/v1/chatbots`
+
+<CodeGroup>
+
+```python Python
+import os
+import requests
+
+BASE_URL = "https://api.chat.powabase.ai/api/v1"
+headers = {"Authorization": f"Bearer {os.environ['POWABASE_CHAT_API_KEY']}"}
+
+chatbots = requests.get(f"{BASE_URL}/chatbots", headers=headers).json()
+chatbot_uuid = chatbots[0]["uuid"]
+print(chatbots[0]["name"], chatbot_uuid)
+```
+
+```typescript TypeScript
+const BASE_URL = "https://api.chat.powabase.ai/api/v1";
+const headers = {
+  Authorization: `Bearer ${process.env.POWABASE_CHAT_API_KEY}`,
+  "Content-Type": "application/json",
+};
+
+const chatbots = await (await fetch(`${BASE_URL}/chatbots`, { headers })).json();
+const chatbotUuid = chatbots[0].uuid;
+console.log(chatbots[0].name, chatbotUuid);
+```
+
+```bash cURL
+export POWABASE_CHAT_API_KEY="pbc_..."
+
+curl https://api.chat.powabase.ai/api/v1/chatbots \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY"
+```
+
+</CodeGroup>
+
+</Step>
+
+<Step title="Create a session">
+
+A session is one conversation with a chatbot.
+
+**Endpoint:** `POST /api/v1/chatbot/{uuid}/session/create`
+
+<CodeGroup>
+
+```python Python
+session = requests.post(
+    f"{BASE_URL}/chatbot/{chatbot_uuid}/session/create", headers=headers, json={}
+).json()
+session_uuid = session["uuid"]
+```
+
+```typescript TypeScript
+const session = await (
+  await fetch(`${BASE_URL}/chatbot/${chatbotUuid}/session/create`, {
+    method: "POST",
+    headers,
+    body: "{}",
+  })
+).json();
+const sessionUuid = session.uuid;
+```
+
+```bash cURL
+curl -X POST https://api.chat.powabase.ai/api/v1/chatbot/$CHATBOT_UUID/session/create \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{}'
+```
+
+</CodeGroup>
+
+</Step>
+
+<Step title="Send a message">
+
+The non-streamed route waits for the whole answer. To show the answer as it is written, use the [streamed route](/chat/messages-and-streaming#streamed-answers).
+
+**Endpoint:** `POST /api/v1/session/{uuid}/message/non-stream`
+
+<CodeGroup>
+
+```python Python
+import uuid
+
+answer = requests.post(
+    f"{BASE_URL}/session/{session_uuid}/message/non-stream",
+    headers=headers,
+    json={"query": "What are your opening hours?", "client_message_id": str(uuid.uuid4())},
+    timeout=300,
+).json()
+print(answer["response"])
+```
+
+```typescript TypeScript
+const answer = await (
+  await fetch(`${BASE_URL}/session/${sessionUuid}/message/non-stream`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      query: "What are your opening hours?",
+      client_message_id: crypto.randomUUID(),
+    }),
+  })
+).json();
+console.log(answer.response);
+```
+
+```bash cURL
+curl -X POST https://api.chat.powabase.ai/api/v1/session/$SESSION_UUID/message/non-stream \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"query": "What are your opening hours?", "client_message_id": "'"$(uuidgen)"'"}'
+```
+
+</CodeGroup>
+
+```json Response
+{"response": "We're open Monday to Friday, 9am to 6pm."}
+```
+
+</Step>
+
+</Steps>
+
+Messages you send through the API are charged to your workspace like the chat widget's. See [Messages and streaming](/chat/messages-and-streaming#credits).
+
+## What you can do
+
+<CardGroup cols={2}>
+  <Card title="Workspace and models" icon="building" href="/chat/api/workspace-and-models">
+    Read your workspace, the models chatbots can run and their message credits.
+  </Card>
+  <Card title="Chatbots" icon="robot" href="/chat/api/chatbots">
+    Create, configure and delete chatbots and their chat widget.
+  </Card>
+  <Card title="Sessions and messages" icon="message" href="/chat/api/sessions-and-messages">
+    Open conversations, send messages, read and delete transcripts.
+  </Card>
+  <Card title="Data sources" icon="file-lines" href="/chat/api/data-sources">
+    Add files, web pages and Q&A to a chatbot's knowledge.
+  </Card>
+  <Card title="Source tags" icon="tags" href="/chat/api/source-tags">
+    Group a chatbot's sources with tags.
+  </Card>
+  <Card title="Agents and functions" icon="diagram-project" href="/chat/api/agents-and-functions">
+    Set up agents, human escalation and the functions agents call.
+  </Card>
+  <Card title="Zapier and Make" icon="bolt" href="/chat/api/zapier-and-make">
+    Send collected data to automations and message chatbots from them.
+  </Card>
+  <Card title="Limits and errors" icon="gauge" href="/chat/limits-and-errors">
+    Rate limits, the error format and what each status code means.
+  </Card>
+</CardGroup>
+
+<Note>
+**Not yet supported:**
+
+- File attachments in a session. You can add files to a chatbot's knowledge with the [data source upload route](/chat/api/data-sources), but a visitor's message carries text only.
+- An SMS channel.
+- The `pre-canned`, `spam-defense` and `image-generator` agent types. Creating one answers `400`. See [Agents and functions](/chat/api/agents-and-functions#agent-types).
+</Note>
