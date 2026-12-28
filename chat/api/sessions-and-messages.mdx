@@ -200,7 +200,7 @@ An unknown session answers `422` in the [bulk delete format](/chat/limits-and-er
 Delete several sessions.
 
 <ParamField body="uuids" type="string[]" required>
-The sessions' `uuid`s, at most 1,000.
+The sessions' `uuid`s, at most 1,000. A uuid sent twice is not reported as an error.
 </ParamField>
 
 <CodeGroup>
@@ -385,7 +385,17 @@ curl https://api.chat.powabase.ai/api/v1/session/$SESSION_UUID/messages \
     "response": "Yes, we ship to Canada. Delivery takes 5 to 7 business days.",
     "finish_reason": "stop",
     "created_at": "2026-12-04T08:31:05.000000+00:00",
-    "cite_data_json": []
+    "cite_data_json": [
+      {
+        "key": "1",
+        "source_id": "5e6f7a8b-9c0d-4e1f-a2b3-c4d5e6f7a8b9",
+        "kind": "url",
+        "title": "Shipping policy",
+        "url": "https://www.example.com/shipping",
+        "pages": [],
+        "snippet": "We ship to the United States, Canada and Mexico. Delivery to Canada takes 5 to 7 business days."
+      }
+    ]
   }
 ]
 ```
@@ -397,7 +407,24 @@ curl https://api.chat.powabase.ai/api/v1/session/$SESSION_UUID/messages \
 | `response` | The answer, or `""` when there is none yet. |
 | `finish_reason` | `stop` for a complete answer, `error` for a failed one, `streaming` while it is being written, and `null` when the message has no answer. |
 | `created_at` | When the visitor's message was sent. |
-| `cite_data_json` | The sources the answer cited. |
+| `cite_data_json` | The sources the answer cited. See [Citations](#citations). |
+
+#### Citations
+
+Each entry of `cite_data_json` is one source the answer cited:
+
+| Field | Description |
+|---|---|
+| `key` | The citation's marker number in the answer text, as a string. |
+| `source_id` | The cited data source's `uuid`. |
+| `kind` | `file`, `url` or `qa`. These are the citation's own values: they differ from a data source's `type` (`upload`, `table`, `url`, `qa`). |
+| `title` | The source's title. |
+| `url` | The source's reference link, else its URL. Can be `null`. |
+| `pages` | The cited page numbers, at most 50. |
+| `snippet` | An excerpt of the cited text, up to 300 characters. |
+| `download` | Only on cited files, and only when the chatbot lets visitors open source files: a download link bound to this session. |
+
+Sources with citing turned off are never cited.
 
 ### GET /api/v1/session/\{uuid\}/messages/plain-text
 
@@ -466,7 +493,7 @@ curl -X POST https://api.chat.powabase.ai/api/v1/message/$MESSAGE_UUID/delete \
 {"success": true}
 ```
 
-A deleted exchange is gone from the session's messages, transcript and exports, and the session's next answer no longer sees it. What it cost stays charged. The session's title becomes its first remaining visitor message.
+A deleted exchange is gone from the session's messages, transcript and exports, and the session's next answer no longer sees it. What it cost stays charged. If the session's title was taken from the deleted message, the title becomes the first remaining visitor message. Any other title is kept.
 
 While the session is writing an answer, deletes are refused with `422` until it is done. An unknown exchange also answers `422`. See [Bulk deletes](/chat/limits-and-errors#bulk-deletes).
 
@@ -475,7 +502,7 @@ While the session is writing an answer, deletes are refused with `422` until it 
 Delete several exchanges.
 
 <ParamField body="uuids" type="string[]" required>
-The exchanges' `uuid`s, at most 1,000.
+The exchanges' `uuid`s, at most 1,000. A uuid sent twice is not reported as an error.
 </ParamField>
 
 <CodeGroup>

@@ -118,7 +118,7 @@ A tag colour name or a hex colour.
 </ParamField>
 
 <ParamField body="data_source_uuids" type="string[]">
-The tag's sources, at most 500. A non-empty list replaces the tag's sources: sources not in it are untagged. An empty list leaves them as they are. Ids that are not this chatbot's sources are ignored.
+The tag's sources, at most 500. A non-empty list replaces the tag's sources: sources not in it are untagged. An empty list leaves them as they are. Ids that are not this chatbot's sources are ignored, but if none of the ids is one of the chatbot's sources, the route answers `400` with `{"error": "no valid data source uuids"}` and changes nothing, not even the name.
 </ParamField>
 
 <CodeGroup>

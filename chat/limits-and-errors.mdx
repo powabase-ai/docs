@@ -44,7 +44,7 @@ Every error is a JSON object with one `error` field, a text you can log or show:
 | `400` | The request is malformed, a field is missing or has the wrong type, or a value is not accepted. For a field error, the text names the field. |
 | `401` | The API key is missing, invalid or deleted. |
 | `402` | Your plan does not include API access, or a feature the route needs. Also a file that would go past your plan's storage. |
-| `403` | A plan limit, such as the number of chatbots, agents or functions, or a suspended workspace. |
+| `403` | A plan limit, such as the number of chatbots, agents or functions, a feature not available on your account, such as adding web pages, or a suspended workspace. |
 | `404` | The chatbot, session, message, source, tag, agent or function does not exist, or belongs to another workspace. |
 | `409` | A conflict, for example a message already sent, a message while the session is still answering another, a file already in the chatbot, or a second of something a chatbot can have only one of. |
 | `411` | An upload without a `Content-Length` header. |
@@ -60,7 +60,7 @@ Every chatbot, session, source, tag, agent and function is looked up inside your
 
 ## Bulk deletes
 
-The session and message delete routes take one id in the path, or a list of up to 1,000 in `uuids`. They delete every id they can. If some could not be deleted, the answer is `422` with one entry for each of those; every id not listed was deleted.
+The session and message delete routes take one id in the path, or a list of up to 1,000 in `uuids`. They delete every id they can. A uuid sent twice is not reported as an error. If some could not be deleted, the answer is `422` with one entry for each of those; every id not listed was deleted.
 
 ```json Response
 [

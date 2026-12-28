@@ -116,7 +116,7 @@ The default agent's model: a `name` from [`GET /api/v1/agent/models`](/chat/api/
 </ParamField>
 
 <ParamField body="visibility" type="string" default="public">
-`public` or `hybrid` publishes the widget, `private` saves it as a draft. See [Publishing the widget](#publishing-the-widget).
+`public` publishes the widget, `private` saves it as a draft. `hybrid` is accepted and treated as `public`. See [Publishing the widget](#publishing-the-widget).
 </ParamField>
 
 <CodeGroup>
@@ -268,7 +268,7 @@ A value the widget does not accept answers `400`, and nothing in the request is 
 
 | Key | Widget setting |
 |---|---|
-| `visibility` | Published (`public`, `hybrid`) or not (`private`). |
+| `visibility` | Published (`public`) or not (`private`). `hybrid` is accepted and treated as `public`. |
 | `domains` | The allowed domains: the sites that may embed the widget. |
 | `all_domains_allowed` | `true` lets any site embed the widget. See [Publishing the widget](#publishing-the-widget). |
 | `display_name` | The widget's title. |
@@ -291,7 +291,7 @@ A value the widget does not accept answers `400`, and nothing in the request is 
 | `chat_history` | `{"enabled": true, "time": 30}`: the number of days a visitor's conversation is resumed on a later visit. `enabled: false` starts a new conversation each visit. |
 | `disclaimer` | `{"enabled", "description", "button_text"}`: a disclaimer visitors accept before chatting. |
 | `form` | `{"title", "description", "fields", "show_after_qa", "is_mandatory", "button_text"}`: the lead form. Its enabled `fields` are its questions (a `tel` field asks for a phone number). `show_after_qa` is the number of answers before the form is shown; `0` shows it before the chat. |
-| `custom_watermark` | `{"label", "url"}`: a custom watermark. Your plan must include custom watermarks, otherwise `403`. |
+| `custom_watermark` | `{"label", "url"}`: a custom watermark. Your plan must include custom watermarks, otherwise `403`. On create, the `403` comes before anything is created. |
 | `message_avatar` | `{"enabled": true}` shows an avatar beside answers. |
 
 Other keys are accepted and ignored. These include images given as URLs (`profile_picture`, `button` and logos), `chat_size`, `font_style`, `time_zone`, `webhooks`, `webhook_auth`, `email_notifications`, `voice_config`, `type` and `create_default_agent`. Set images and these options in the app.

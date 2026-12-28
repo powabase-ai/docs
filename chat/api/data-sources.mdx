@@ -178,7 +178,7 @@ curl -X POST https://api.chat.powabase.ai/api/v1/chatbot/$CHATBOT_UUID/data-sour
 
 </CodeGroup>
 
-The response is the new [source object](#the-source-object). A URL that cannot be added answers `400` with the reason.
+The response is the new [source object](#the-source-object). A URL that cannot be added answers `400` with the reason. If adding web pages is not available on your account, the route answers `403`.
 
 ### POST /api/v1/chatbot/\{uuid\}/data-source/qa
 
