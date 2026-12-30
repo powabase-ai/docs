@@ -251,6 +251,10 @@ The visitor's message, 1 to 4,000 characters.
 A UUID you choose for this message, so that a retry is not answered twice. See [Retries](/chat/messages-and-streaming#retries).
 </ParamField>
 
+<ParamField body="session_document_uuids" type="string[]">
+Uploaded files to send with the message, at most 3. See [Session documents](/chat/api/session-documents#send-documents-with-a-message).
+</ParamField>
+
 <CodeGroup>
 
 ```python Python
@@ -303,6 +307,10 @@ The visitor's message, 1 to 4,000 characters.
 
 <ParamField body="client_message_id" type="string">
 A UUID you choose for this message. A retry with the same one streams `This message was already sent`.
+</ParamField>
+
+<ParamField body="session_document_uuids" type="string[]">
+Uploaded files to send with the message, at most 3. See [Session documents](/chat/api/session-documents#send-documents-with-a-message).
 </ParamField>
 
 <CodeGroup>
@@ -395,7 +403,8 @@ curl https://api.chat.powabase.ai/api/v1/session/$SESSION_UUID/messages \
         "pages": [],
         "snippet": "We ship to the United States, Canada and Mexico. Delivery to Canada takes 5 to 7 business days."
       }
-    ]
+    ],
+    "session_documents": []
   }
 ]
 ```
@@ -408,6 +417,7 @@ curl https://api.chat.powabase.ai/api/v1/session/$SESSION_UUID/messages \
 | `finish_reason` | `stop` for a complete answer, `error` for a failed one, `streaming` while it is being written, and `null` when the message has no answer. |
 | `created_at` | When the visitor's message was sent. |
 | `cite_data_json` | The sources the answer cited. See [Citations](#citations). |
+| `session_documents` | The [session documents](/chat/api/session-documents) sent with the message, each as `uuid` and `file_name`. An empty list when there are none. |
 
 #### Citations
 

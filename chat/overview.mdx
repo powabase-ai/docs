@@ -173,6 +173,9 @@ Messages you send through the API are charged to your workspace like the chat wi
   <Card title="Sessions and messages" icon="message" href="/chat/api/sessions-and-messages">
     Open conversations, send messages, read and delete transcripts.
   </Card>
+  <Card title="Session documents" icon="paperclip" href="/chat/api/session-documents">
+    Upload images, PDFs and other files to a session and send them with a message.
+  </Card>
   <Card title="Data sources" icon="file-lines" href="/chat/api/data-sources">
     Add files, web pages and Q&A to a chatbot's knowledge.
   </Card>
@@ -193,7 +196,6 @@ Messages you send through the API are charged to your workspace like the chat wi
 <Note>
 **Not yet supported:**
 
-- File attachments in a session. You can add files to a chatbot's knowledge with the [data source upload route](/chat/api/data-sources), but a visitor's message carries text only.
 - An SMS channel.
 - The `pre-canned`, `spam-defense` and `image-generator` agent types. Creating one answers `400`. See [Agents and functions](/chat/api/agents-and-functions#agent-types).
 </Note>

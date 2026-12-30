@@ -195,6 +195,7 @@
               "chat/api/workspace-and-models",
               "chat/api/chatbots",
               "chat/api/sessions-and-messages",
+              "chat/api/session-documents",
               "chat/api/data-sources",
               "chat/api/source-tags",
               "chat/api/agents-and-functions",

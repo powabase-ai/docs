@@ -25,7 +25,7 @@ Past a limit, the API answers `429` with a `Retry-After` header: the number of s
 On the streamed message route a refusal streams as text with HTTP `200`, including the message rate limit. See [Messages and streaming](/chat/messages-and-streaming#refusals-on-the-streamed-route).
 </Tip>
 
-Uploads have their own limit: a key has at most 3 uploads in progress at once. A fourth answers `429`.
+Uploads have their own limits: a key has at most 3 uploads in progress at once, and at most 30 session document uploads a minute. Past either, the API answers `429`. See [Session documents](/chat/api/session-documents#what-you-can-upload).
 
 Plan limits, such as the number of chatbots or agents, also apply. Going past one answers `403`.
 
@@ -48,8 +48,9 @@ Every error is a JSON object with one `error` field, a text you can log or show:
 | `404` | The chatbot, session, message, source, tag, agent or function does not exist, or belongs to another workspace. |
 | `409` | A conflict, for example a message already sent, a message while the session is still answering another, a file already in the chatbot, or a second of something a chatbot can have only one of. |
 | `411` | An upload without a `Content-Length` header. |
-| `413` | An upload larger than the file size limit. |
-| `422` | A value the chatbot cannot take, such as a model that is not offered. Also a bulk delete that could not delete some ids (see below). |
+| `413` | An upload larger than the file size limit. Files for a session can be at most 10 MB. |
+| `415` | A session document that is not an image, PDF, Word file or text file. |
+| `422` | A value the chatbot cannot take, such as a model that is not offered, a session document that is damaged or has no text, or an image sent to a chatbot that cannot read images (`This chat can't read images. Send a document, or describe the image in words.`). Also a bulk delete that could not delete some ids (see below). |
 | `429` | Too many requests or messages. Wait for the number of seconds in `Retry-After`. |
 | `502` | The chatbot did not answer in time. See [Time limits](/chat/messages-and-streaming#time-limits). |
 | `503` | The assistant is busy or briefly unavailable. Try the message again shortly, after `Retry-After` seconds when the header is present. |
