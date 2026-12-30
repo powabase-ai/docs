@@ -1,0 +1,178 @@
+---
+title: "Messages and streaming"
+description: "Send a message and wait for the whole answer, or stream it as plain text; retry safely with client_message_id; time limits, one message at a time, and credits."
+icon: "tower-broadcast"
+---
+
+A message goes to a session: one conversation with a chatbot. Create the session with [`POST /api/v1/chatbot/{uuid}/session/create`](/chat/api/sessions-and-messages), then send each message to it. The chatbot answers as it does in its chat widget, with the same agents, knowledge and settings.
+
+You can send messages only to sessions created through the API. Sessions from the widget or other channels can be read and deleted, but sending to one answers `404`.
+
+## Choose a route
+
+| Route | Answers with |
+|---|---|
+| `POST /api/v1/session/{uuid}/message/non-stream` | The whole answer, once it is written: `{"response": "..."}` |
+| `POST /api/v1/session/{uuid}/message/stream` | The answer as plain text chunks while it is written |
+| `POST /api/v1/session/{uuid}/message/stream/direct-function-response` | The same as `/message/stream` |
+
+All three take the same body:
+
+<ParamField body="query" type="string" required>
+The visitor's message, 1 to 4,000 characters.
+</ParamField>
+
+<ParamField body="client_message_id" type="string">
+A UUID you choose for this message. Send the same one when you retry. See [Retries](#retries).
+</ParamField>
+
+On the `direct-function-response` route the answer is still written by the chatbot's agent from its functions' results: a function's output is never returned as the answer itself.
+
+## Non-streamed answers
+
+The non-streamed route waits until the answer is complete and returns it in one JSON object.
+
+<CodeGroup>
+
+```python Python
+import uuid
+
+res = requests.post(
+    f"{BASE_URL}/session/{session_uuid}/message/non-stream",
+    headers=headers,
+    json={"query": "Do you ship to Canada?", "client_message_id": str(uuid.uuid4())},
+    timeout=300,
+)
+res.raise_for_status()
+print(res.json()["response"])
+```
+
+```typescript TypeScript
+const res = await fetch(`${BASE_URL}/session/${sessionUuid}/message/non-stream`, {
+  method: "POST",
+  headers,
+  body: JSON.stringify({ query: "Do you ship to Canada?", client_message_id: crypto.randomUUID() }),
+});
+if (!res.ok) throw new Error((await res.json()).error);
+console.log((await res.json()).response);
+```
+
+```bash cURL
+curl -X POST https://api.chat.powabase.ai/api/v1/session/$SESSION_UUID/message/non-stream \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"query": "Do you ship to Canada?"}'
+```
+
+</CodeGroup>
+
+```json Response
+{"response": "Yes, we ship to Canada. Delivery takes 5 to 7 business days."}
+```
+
+Refusals come back as JSON errors with their status code: for example `402` when the workspace is out of message credits, `409` for a message already sent, `429` past a rate limit or the chatbot's credit limit, and `503` when the assistant is briefly unavailable. See [Limits and errors](/chat/limits-and-errors).
+
+## Streamed answers
+
+The streamed route sends the answer as it is written. The response has the content type `text/event-stream`, but the body is the answer's text itself, sent in chunks, with no `data:` lines or other event framing. Join the chunks in order to get the answer. The stream ends when the answer is complete.
+
+<CodeGroup>
+
+```python Python
+with requests.post(
+    f"{BASE_URL}/session/{session_uuid}/message/stream",
+    headers=headers,
+    json={"query": "Summarise your refund policy", "client_message_id": str(uuid.uuid4())},
+    stream=True,
+    timeout=300,
+) as res:
+    res.raise_for_status()
+    res.encoding = "utf-8"
+    for chunk in res.iter_content(chunk_size=None, decode_unicode=True):
+        print(chunk, end="", flush=True)
+```
+
+```typescript TypeScript
+const res = await fetch(`${BASE_URL}/session/${sessionUuid}/message/stream`, {
+  method: "POST",
+  headers,
+  body: JSON.stringify({ query: "Summarise your refund policy", client_message_id: crypto.randomUUID() }),
+});
+if (!res.ok) throw new Error((await res.json()).error);
+
+const reader = res.body!.getReader();
+const decoder = new TextDecoder();
+let answer = "";
+for (;;) {
+  const { done, value } = await reader.read();
+  if (done) break;
+  const text = decoder.decode(value, { stream: true });
+  answer += text;
+  process.stdout.write(text);
+}
+```
+
+```bash cURL
+curl -N -X POST https://api.chat.powabase.ai/api/v1/session/$SESSION_UUID/message/stream \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"query": "Summarise your refund policy"}'
+```
+
+</CodeGroup>
+
+### Refusals on the streamed route
+
+Once the request is accepted, the streamed route answers HTTP `200`, and a refusal streams as its text instead of an answer. This covers running out of message credits, the chatbot's credit limit, the message rate limit, a message already sent and a session that is still answering another message. For example, the whole stream may be:
+
+```text
+This workspace is out of message credits
+```
+
+If an answer fails while it is being written, the stream sends the error's text after the part already written and ends.
+
+Errors found before the stream starts answer JSON with their status code as usual: an invalid body such as an empty `query` (`400`), an invalid key (`401`), no API access (`402`), an unknown session (`404`) or the request rate limit (`429`).
+
+<Tip>
+To check how a streamed message ended, read the session's messages afterwards with `GET /api/v1/session/{uuid}/messages`. Each exchange has a `finish_reason`: `stop` for a complete answer, `error` for a failed one and `streaming` while it is still being written.
+</Tip>
+
+## Retries
+
+Send a `client_message_id` with each message: a UUID you generate for that message and reuse on every retry of it. If a request fails on the network, retry with the same id.
+
+- If the first request was received, the retry runs nothing and charges nothing. The non-streamed route answers `409`, and the streamed route streams `This message was already sent`. Read the answer with `GET /api/v1/session/{uuid}/messages`.
+- If the first request never arrived, the retry is sent as a new message.
+
+Without a `client_message_id`, every request is a new message, and a retry is answered and charged again.
+
+## One message at a time
+
+A session answers one message at a time. A second message sent while the first is still being answered gets `409` on the non-streamed route, and streams `An answer is still being written in this conversation` on the streamed route. Wait for the first answer before you send the next message. Different sessions can answer at the same time.
+
+## Time limits
+
+The API waits for an answer until the turn's own time limit, which is at least 120 seconds. Set your HTTP client's timeout above that.
+
+If the wait ends before the answer is complete:
+
+- The non-streamed route answers `502` with `{"error": "The chatbot did not answer in time"}`.
+- The streamed route ends the stream.
+
+The answer still finishes and is charged. It appears in `GET /api/v1/session/{uuid}/messages` once it is written, so read it from there instead of sending the message again.
+
+## When a person takes over
+
+If a person has taken over the conversation through [human escalation](/chat/api/agents-and-functions#human-escalation), the chatbot does not answer. The non-streamed route answers `200` with:
+
+```json Response
+{"response": "", "status": "live_chat", "error": "A person is answering this conversation"}
+```
+
+The streamed route streams `A person is answering this conversation`. The person's replies appear in the session's messages and transcript.
+
+## Credits
+
+Messages are charged to your workspace like the chat widget's messages, and they count against the chatbot's credit limit. The price of a message depends on the model and context size of the agent that answers it: see [`GET /api/v1/agent/model-costs`](/chat/api/workspace-and-models).
+
+A message that the workspace has no credits for is refused and charges nothing. A retry with a `client_message_id` already sent charges nothing either.

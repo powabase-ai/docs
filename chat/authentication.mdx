@@ -1,0 +1,83 @@
+---
+title: "Authentication"
+description: "Create a workspace API key, send it as a bearer token, and keep it on your server."
+icon: "key"
+---
+
+Every request to the Powabase Chat API carries a workspace API key in the `Authorization` header:
+
+```text
+Authorization: Bearer pbc_...
+```
+
+## Create a key
+
+1. Sign in to [chat.powabase.ai](https://chat.powabase.ai) as a workspace owner or admin.
+2. Open the workspace's **API keys** page and create a key.
+3. Copy the key and store it somewhere safe, such as your server's secret store. The key is shown only once.
+
+A key belongs to the workspace, not to one chatbot: it reaches every chatbot in the workspace. Create one key per service that calls the API, so you can delete one without affecting the others.
+
+<Note>
+Your plan must include API access. A key of a workspace whose plan does not include it is refused with `402`.
+</Note>
+
+## Set up a client
+
+The examples in this section of the docs use `BASE_URL` and `headers` from this setup.
+
+<CodeGroup>
+
+```python Python
+import os
+import requests
+
+BASE_URL = "https://api.chat.powabase.ai/api/v1"
+headers = {"Authorization": f"Bearer {os.environ['POWABASE_CHAT_API_KEY']}"}
+
+workspace = requests.get(f"{BASE_URL}/user", headers=headers).json()
+print(workspace["name"])
+```
+
+```typescript TypeScript
+const BASE_URL = "https://api.chat.powabase.ai/api/v1";
+const headers = {
+  Authorization: `Bearer ${process.env.POWABASE_CHAT_API_KEY}`,
+  "Content-Type": "application/json",
+};
+
+const workspace = await (await fetch(`${BASE_URL}/user`, { headers })).json();
+console.log(workspace.name);
+```
+
+```bash cURL
+export POWABASE_CHAT_API_KEY="pbc_..."
+
+curl https://api.chat.powabase.ai/api/v1/user \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY"
+```
+
+</CodeGroup>
+
+## Keep the key on your server
+
+The API is for server-to-server use. Browsers on other sites cannot call it, and a key in a web page or mobile app would give anyone who finds it full access to your workspace's chatbots. Call the API from your backend and pass only the answers on to your users.
+
+To put a chatbot on a website, use its chat widget from the app instead.
+
+## Delete a key
+
+Delete a key on the **API keys** page. The API refuses it from the next request on.
+
+## Authentication errors
+
+| Status | When |
+|---|---|
+| `401` | The `Authorization` header is missing, is not a bearer token, or names a key that does not exist or was deleted. |
+| `402` | Your plan does not include API access. |
+| `403` | The workspace is suspended. |
+| `429` | The key or the workspace sent too many requests. See [Limits and errors](/chat/limits-and-errors#rate-limits). |
+
+```json Response
+{"error": "Invalid API key"}
+```

@@ -1,0 +1,98 @@
+---
+title: "Workspace and models"
+description: "Read your key's workspace, the models chatbots can run, and the message credits each model costs."
+icon: "building"
+---
+
+The examples use `BASE_URL` and `headers` from [Authentication](/chat/authentication#set-up-a-client).
+
+### GET /api/v1/user
+
+Get the workspace your API key belongs to. Use it to check that a key works.
+
+<CodeGroup>
+
+```python Python
+workspace = requests.get(f"{BASE_URL}/user", headers=headers).json()
+```
+
+```typescript TypeScript
+const workspace = await (await fetch(`${BASE_URL}/user`, { headers })).json();
+```
+
+```bash cURL
+curl https://api.chat.powabase.ai/api/v1/user \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY"
+```
+
+</CodeGroup>
+
+```json Response
+{
+  "uuid": "0f8e2c6a-3b1d-4c5e-9a7f-2d4b6e8a1c3f",
+  "name": "Acme Support",
+  "created_at": "2026-11-02T09:14:27.512000+00:00"
+}
+```
+
+### GET /api/v1/agent/models
+
+List the models your chatbots and agents can run. Use a model's `name` as the `model` of a [chatbot](/chat/api/chatbots) or an [agent](/chat/api/agents-and-functions). Any other value answers `422`.
+
+<CodeGroup>
+
+```python Python
+models = requests.get(f"{BASE_URL}/agent/models", headers=headers).json()
+```
+
+```typescript TypeScript
+const models = await (await fetch(`${BASE_URL}/agent/models`, { headers })).json();
+```
+
+```bash cURL
+curl https://api.chat.powabase.ai/api/v1/agent/models \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY"
+```
+
+</CodeGroup>
+
+```json Response
+[
+  {"name": "gpt-5.4-mini", "display_name": "GPT-5.4 mini", "provider": "openai"},
+  {"name": "claude-haiku-4-5", "display_name": "Claude Haiku 4.5", "provider": "anthropic"}
+]
+```
+
+The list changes as models are added and retired. Read it instead of hard-coding model names.
+
+### GET /api/v1/agent/model-costs
+
+Get the message credits one answer costs, for each model and context size. The result maps each model's `name` to its prices: each key is a context size in tokens, and each value is the credits one message costs at up to that context size.
+
+An agent runs at its model's default context size, so the price of a message is the one for that size. See [Credits](/chat/messages-and-streaming#credits).
+
+<CodeGroup>
+
+```python Python
+costs = requests.get(f"{BASE_URL}/agent/model-costs", headers=headers).json()
+```
+
+```typescript TypeScript
+const costs = await (await fetch(`${BASE_URL}/agent/model-costs`, { headers })).json();
+```
+
+```bash cURL
+curl https://api.chat.powabase.ai/api/v1/agent/model-costs \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY"
+```
+
+</CodeGroup>
+
+```json Response
+{
+  "gpt-5.4-mini": {"16000": 1, "128000": 2},
+  "claude-haiku-4-5": {"16000": 2, "200000": 4}
+}
+```
+
+The values above are examples. Read the route for your workspace's current prices.

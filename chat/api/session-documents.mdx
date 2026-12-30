@@ -1,0 +1,328 @@
+---
+title: "Session documents"
+description: "Upload images, PDFs, Word files and text files to a session, send them with a message, and list, download and delete them."
+icon: "paperclip"
+---
+
+A session document is a file a chatbot reads in one session only. You upload the file, then name it in the `session_document_uuids` field of a [message](#send-documents-with-a-message). The chatbot answers with the file's content in view. A session document is never added to the chatbot's [data sources](/chat/api/data-sources). The examples use `BASE_URL` and `headers` from [Authentication](/chat/authentication#set-up-a-client).
+
+Session documents need the plan feature for file uploads, and the chatbot's file uploads switch must be on. Without the plan feature, the routes answer `402`. With the switch off, they answer `403`.
+
+## The session document object
+
+```json
+{
+  "uuid": "7b2c4d6e-8f10-4a3b-9c5d-6e7f8a9b0c1d",
+  "type": "document",
+  "status": "success",
+  "error": "",
+  "file_size": 48213,
+  "file_name": "order-terms.pdf",
+  "mime_type": "application/pdf",
+  "tokens": 3120,
+  "session_uuid": "3d6f0a8b-1c2e-4f5a-9b7c-8d9e0f1a2b3c",
+  "message_uuid": null,
+  "created_at": "2026-12-29T09:12:44.000000+00:00",
+  "modified_at": "2026-12-29T09:12:44.000000+00:00"
+}
+```
+
+| Field | Description |
+|---|---|
+| `uuid` | The document's id. |
+| `type` | `document` for a PDF, Word or text file, `image` for a picture. |
+| `status` | Always `success`. A file is read when it is uploaded, and a file that cannot be read is refused with an error instead. |
+| `error` | Always `""`. |
+| `file_size` | The size in bytes of the file as stored. For an image, this is the size after it was downscaled. |
+| `file_name` | The file's name. An image that was re-encoded gets the extension of its new format. |
+| `mime_type` | The file's content type as stored. |
+| `tokens` | About how many tokens the file takes up each time a message reads it. An image counts as 1,000. |
+| `session_uuid` | The session the document was uploaded to, or `null` when it was uploaded without one. |
+| `message_uuid` | The message the document was sent with, or `null` while it is not sent. |
+| `created_at` | When the file was uploaded. |
+| `modified_at` | When the document last changed. |
+
+## What you can upload
+
+The type of a file is decided by its content, not by its name.
+
+| Type | Details |
+|---|---|
+| Images | PNG, JPEG, WebP and GIF. A GIF or an animated WebP keeps its first frame. The image is downscaled to at most 1,568 pixels on its long side and re-encoded as JPEG, or as PNG when it has transparency. The re-encoding removes the picture's metadata, such as EXIF and GPS data. An image of more than 50 million pixels is refused. |
+| PDF | The text of the first 100 pages is read. A PDF protected by a password is refused. |
+| Word | `.docx` files. |
+| Text | `.txt`, `.md` and `.csv` files, as UTF-8, UTF-16 with a byte order mark, or Windows-1252. |
+
+The limits are:
+
+| Limit | Value |
+|---|---|
+| File size | 10 MB |
+| Files in one message | 3 |
+| Files in one session | 20 |
+| Files uploaded and not yet sent, per workspace | 100 |
+| Text read from one document | 200,000 characters, about 50,000 tokens. Longer text is cut. |
+| Uploads a minute, per key | 30 |
+| Uploads in progress at once, per key | 3 |
+
+A file with no text that can be read, such as a scanned PDF, is refused with `422`, because the chatbot would read nothing. Send a photo of the page as an image instead.
+
+A chatbot can read an image only when it runs a single agent whose model accepts images. Chatbots that run several agents together, and models without image input, cannot. See [Agents and functions](/chat/api/agents-and-functions). The route answers `422` with the text `This chat can't read images. Send a document, or describe the image in words.` when you upload an image to a session of such a chatbot, or send one in a message.
+
+## Upload
+
+### POST /api/v1/session/\{uuid\}/document/upload
+
+Upload one file to a session. The session must have been created through the API. The request is `multipart/form-data` and must include a `Content-Length` header.
+
+<ParamField path="uuid" type="string" required>
+The session's `uuid`.
+</ParamField>
+
+<ParamField body="file" type="file" required>
+The file to upload.
+</ParamField>
+
+<CodeGroup>
+
+```python Python
+with open("order-terms.pdf", "rb") as f:
+    document = requests.post(
+        f"{BASE_URL}/session/{session_uuid}/document/upload",
+        headers=headers,
+        files={"file": ("order-terms.pdf", f)},
+    ).json()
+```
+
+```typescript TypeScript
+import { openAsBlob } from "node:fs";
+
+const form = new FormData();
+form.append("file", await openAsBlob("order-terms.pdf"), "order-terms.pdf");
+const document = await (
+  await fetch(`${BASE_URL}/session/${sessionUuid}/document/upload`, {
+    method: "POST",
+    headers: { Authorization: headers.Authorization },
+    body: form,
+  })
+).json();
+```
+
+```bash cURL
+curl -X POST https://api.chat.powabase.ai/api/v1/session/$SESSION_UUID/document/upload \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY" \
+  -F "file=@order-terms.pdf"
+```
+
+</CodeGroup>
+
+The response is the [session document object](#the-session-document-object).
+
+<Note>
+Do not set the `Content-Type` header yourself when you send a form. Your HTTP client adds it with the multipart boundary.
+</Note>
+
+### POST /api/v1/session-document/upload
+
+Upload one file without naming a session, for example before you know which session will use it. Name it in a message of any session of your workspace that the chatbot can read it in. The document's `session_uuid` is `null` until then.
+
+An image uploaded this way is checked when you send the message, not when you upload it.
+
+<ParamField body="file" type="file" required>
+The file to upload.
+</ParamField>
+
+<ParamField body="session_uuid" type="string">
+The session to upload the file to. With it, this route works like the session route above.
+</ParamField>
+
+<ParamField body="filename" type="string">
+Accepted and not used. The file keeps its own name.
+</ParamField>
+
+```bash cURL
+curl -X POST https://api.chat.powabase.ai/api/v1/session-document/upload \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY" \
+  -F "file=@order-terms.pdf"
+```
+
+The response is the [session document object](#the-session-document-object).
+
+## Send documents with a message
+
+Add `session_document_uuids` to the body of a [message route](/chat/api/sessions-and-messages#messages), with the `uuid` of each uploaded file.
+
+<ParamField body="session_document_uuids" type="string[]">
+The documents to send with this message, at most 3. Each must be uploaded and not yet sent, and either uploaded to this session or uploaded without a session. The chatbot's later messages in the session keep reading them.
+</ParamField>
+
+<CodeGroup>
+
+```python Python
+answer = requests.post(
+    f"{BASE_URL}/session/{session_uuid}/message/non-stream",
+    headers=headers,
+    json={
+        "query": "What does section 4 say about returns?",
+        "session_document_uuids": [document["uuid"]],
+    },
+    timeout=300,
+).json()
+```
+
+```typescript TypeScript
+const answer = await (
+  await fetch(`${BASE_URL}/session/${sessionUuid}/message/non-stream`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      query: "What does section 4 say about returns?",
+      session_document_uuids: [document.uuid],
+    }),
+  })
+).json();
+```
+
+```bash cURL
+curl -X POST https://api.chat.powabase.ai/api/v1/session/$SESSION_UUID/message/non-stream \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"query": "What does section 4 say about returns?", "session_document_uuids": ["7b2c4d6e-8f10-4a3b-9c5d-6e7f8a9b0c1d"]}'
+```
+
+</CodeGroup>
+
+The chatbot reads the documents of all earlier messages in the session as well, up to part of its model's context. The [messages list](/chat/api/sessions-and-messages#messages) shows the documents of each message in `session_documents`.
+
+A message with documents answers these errors, besides those in [Limits and errors](/chat/limits-and-errors#status-codes):
+
+| Status | When |
+|---|---|
+| `400` | More than 3 documents in one message (`Up to 3 files per message.`), or a document that is unknown, already sent, or belongs to another session (`A file you attached is no longer available. Attach it again.`). |
+| `402` | The plan does not include file uploads. |
+| `403` | The chatbot's file uploads switch is off. |
+| `409` | The session has reached its limit of 20 files. |
+| `422` | The documents include an image and the chatbot cannot read images. |
+
+## List and get
+
+### GET /api/v1/session/\{uuid\}/documents
+
+List a session's documents, oldest first: those sent with a message and those uploaded to the session and not yet sent.
+
+<ParamField path="uuid" type="string" required>
+The session's `uuid`.
+</ParamField>
+
+<CodeGroup>
+
+```python Python
+documents = requests.get(f"{BASE_URL}/session/{session_uuid}/documents", headers=headers).json()
+```
+
+```typescript TypeScript
+const documents = await (
+  await fetch(`${BASE_URL}/session/${sessionUuid}/documents`, { headers })
+).json();
+```
+
+```bash cURL
+curl https://api.chat.powabase.ai/api/v1/session/$SESSION_UUID/documents \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY"
+```
+
+</CodeGroup>
+
+The response is a list of [session document objects](#the-session-document-object).
+
+### GET /api/v1/session-document/\{uuid\}
+
+Get one document.
+
+<ParamField path="uuid" type="string" required>
+The document's `uuid`.
+</ParamField>
+
+```bash cURL
+curl https://api.chat.powabase.ai/api/v1/session-document/$DOCUMENT_UUID \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY"
+```
+
+The response is the [session document object](#the-session-document-object). A document of another workspace answers `404`, as an unknown one does.
+
+## Download
+
+### GET /api/v1/session-document/\{uuid\}/download
+
+Download the file as it is stored. An image comes back downscaled and re-encoded, without its metadata. The response has the file's content type and a `Content-Disposition` header with its name.
+
+<ParamField path="uuid" type="string" required>
+The document's `uuid`.
+</ParamField>
+
+<CodeGroup>
+
+```python Python
+res = requests.get(f"{BASE_URL}/session-document/{document_uuid}/download", headers=headers)
+with open("downloaded-file", "wb") as f:
+    f.write(res.content)
+```
+
+```typescript TypeScript
+const res = await fetch(`${BASE_URL}/session-document/${documentUuid}/download`, { headers });
+const bytes = new Uint8Array(await res.arrayBuffer());
+```
+
+```bash cURL
+curl https://api.chat.powabase.ai/api/v1/session-document/$DOCUMENT_UUID/download \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY" \
+  -o downloaded-file
+```
+
+</CodeGroup>
+
+## Delete
+
+### POST /api/v1/session-document/\{uuid\}/delete
+
+Delete a document, whether or not it was sent. A sent document is no longer read by the session's later messages, and it disappears from the `session_documents` of the message it was sent with. The route also answers to `DELETE`.
+
+<ParamField path="uuid" type="string" required>
+The document's `uuid`.
+</ParamField>
+
+<CodeGroup>
+
+```python Python
+requests.post(f"{BASE_URL}/session-document/{document_uuid}/delete", headers=headers)
+```
+
+```typescript TypeScript
+await fetch(`${BASE_URL}/session-document/${documentUuid}/delete`, { method: "POST", headers });
+```
+
+```bash cURL
+curl -X POST https://api.chat.powabase.ai/api/v1/session-document/$DOCUMENT_UUID/delete \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY"
+```
+
+</CodeGroup>
+
+```json Response
+{"success": true}
+```
+
+## Upload errors
+
+Besides `401`, `402`, `403`, `404` and `429` as described in [Limits and errors](/chat/limits-and-errors#status-codes), an upload answers:
+
+| Status | When |
+|---|---|
+| `402` | The plan does not include file uploads. |
+| `403` | The chatbot's file uploads switch is off. Checked when the file is uploaded to a session, and when a message sends documents. |
+| `409` | The session already holds 20 files, or the workspace has 100 uploaded files that are not sent yet. |
+| `411` | The request has no `Content-Length` header. |
+| `413` | The file is larger than 10 MB, or an image has more than 50 million pixels. |
+| `415` | The file is not an image, PDF, Word file or text file. |
+| `422` | The file is damaged or password protected, has no text that can be read, or is an image for a chatbot that cannot read images. |
+| `429` | Too many uploads: more than 30 in a minute for the key (`Retry-After` gives the wait), or more than 3 in progress at once. |

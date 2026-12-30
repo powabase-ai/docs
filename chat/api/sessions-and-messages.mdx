@@ -1,0 +1,543 @@
+---
+title: "Sessions and messages"
+description: "List and create sessions, send messages streamed or whole, read messages and plain-text transcripts, and delete sessions and messages."
+icon: "message"
+---
+
+A session is one conversation with a chatbot. Each message you send to it gets one answer. The examples use `BASE_URL` and `headers` from [Authentication](/chat/authentication#set-up-a-client). For how answers stream, retries and time limits, see [Messages and streaming](/chat/messages-and-streaming).
+
+## The session object
+
+```json
+{
+  "uuid": "3d6f0a8b-1c2e-4f5a-9b7c-8d9e0f1a2b3c",
+  "chatbot_uuid": "8c1f5a2e-7d3b-4e9a-b6c4-1a2b3c4d5e6f",
+  "created_at": "2026-12-04T08:30:00.000000+00:00",
+  "modified_at": "2026-12-04T08:31:12.000000+00:00",
+  "latest_message_at": "2026-12-04T08:31:12.000000+00:00",
+  "meta": {"channel": "api", "title": "Do you ship to Canada?"}
+}
+```
+
+`meta.channel` is where the conversation took place, such as `api` for a session created through the API. `meta.title` is the session's title: its first visitor message.
+
+## Sessions
+
+### GET /api/v1/chatbot/\{uuid\}/sessions
+
+List a chatbot's sessions from every channel, newest first. Test conversations in the app's preview are not listed.
+
+<ParamField path="uuid" type="string" required>
+The chatbot's `uuid`.
+</ParamField>
+
+<ParamField query="start_timestamp" type="string">
+Only sessions whose last message is at or after this time (ISO 8601).
+</ParamField>
+
+<ParamField query="end_timestamp" type="string">
+Only sessions whose last message is at or before this time (ISO 8601).
+</ParamField>
+
+<ParamField query="search_value" type="string">
+Only sessions with a message that contains this text, at most 50 characters.
+</ParamField>
+
+<ParamField query="order_by" type="string" default="created_at">
+`created_at`, `modified_at` or `latest_message_at`. Sessions are sorted by it, newest first.
+</ParamField>
+
+<ParamField query="limit" type="integer" default="50">
+The most sessions to return, 1 to 1,000.
+</ParamField>
+
+<ParamField query="offset" type="integer" default="0">
+The number of sessions to skip.
+</ParamField>
+
+<CodeGroup>
+
+```python Python
+sessions = requests.get(
+    f"{BASE_URL}/chatbot/{chatbot_uuid}/sessions",
+    headers=headers,
+    params={"order_by": "latest_message_at", "limit": 20},
+).json()
+```
+
+```typescript TypeScript
+const params = new URLSearchParams({ order_by: "latest_message_at", limit: "20" });
+const sessions = await (
+  await fetch(`${BASE_URL}/chatbot/${chatbotUuid}/sessions?${params}`, { headers })
+).json();
+```
+
+```bash cURL
+curl "https://api.chat.powabase.ai/api/v1/chatbot/$CHATBOT_UUID/sessions?order_by=latest_message_at&limit=20" \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY"
+```
+
+</CodeGroup>
+
+The response is a list of [session objects](#the-session-object).
+
+### POST /api/v1/chatbot/\{uuid\}/session/create
+
+Create a session. Send messages to it with the [message routes](#messages).
+
+<ParamField path="uuid" type="string" required>
+The chatbot's `uuid`.
+</ParamField>
+
+<ParamField body="initial_variables" type="object">
+Values for the chatbot's variables, by variable name, for example `{"email": "ann@example.com"}`. Names that are not the chatbot's variables are ignored. See [variables](/chat/api/agents-and-functions#variables-and-labels).
+</ParamField>
+
+<CodeGroup>
+
+```python Python
+session = requests.post(
+    f"{BASE_URL}/chatbot/{chatbot_uuid}/session/create",
+    headers=headers,
+    json={"initial_variables": {"email": "ann@example.com"}},
+).json()
+```
+
+```typescript TypeScript
+const session = await (
+  await fetch(`${BASE_URL}/chatbot/${chatbotUuid}/session/create`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ initial_variables: { email: "ann@example.com" } }),
+  })
+).json();
+```
+
+```bash cURL
+curl -X POST https://api.chat.powabase.ai/api/v1/chatbot/$CHATBOT_UUID/session/create \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"initial_variables": {"email": "ann@example.com"}}'
+```
+
+</CodeGroup>
+
+The response is the new [session object](#the-session-object), with `meta.channel` `api`.
+
+### GET /api/v1/session/\{uuid\}
+
+Get a session, with the data collected in it and its labels.
+
+<ParamField path="uuid" type="string" required>
+The session's `uuid`.
+</ParamField>
+
+<CodeGroup>
+
+```python Python
+session = requests.get(f"{BASE_URL}/session/{session_uuid}", headers=headers).json()
+```
+
+```typescript TypeScript
+const session = await (await fetch(`${BASE_URL}/session/${sessionUuid}`, { headers })).json();
+```
+
+```bash cURL
+curl https://api.chat.powabase.ai/api/v1/session/$SESSION_UUID \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY"
+```
+
+</CodeGroup>
+
+```json Response
+{
+  "uuid": "3d6f0a8b-1c2e-4f5a-9b7c-8d9e0f1a2b3c",
+  "chatbot_uuid": "8c1f5a2e-7d3b-4e9a-b6c4-1a2b3c4d5e6f",
+  "created_at": "2026-12-04T08:30:00.000000+00:00",
+  "modified_at": "2026-12-04T08:31:12.000000+00:00",
+  "latest_message_at": "2026-12-04T08:31:12.000000+00:00",
+  "meta": {"channel": "api", "title": "Do you ship to Canada?"},
+  "collected_data": {"email": "ann@example.com"},
+  "labels": ["Shipping"]
+}
+```
+
+`collected_data` holds the value of each of the chatbot's variables collected so far, by name. `labels` are the names of the labels given to the conversation.
+
+### POST /api/v1/session/\{uuid\}/delete
+
+Delete a session and its messages.
+
+<ParamField path="uuid" type="string" required>
+The session's `uuid`.
+</ParamField>
+
+<CodeGroup>
+
+```python Python
+requests.post(f"{BASE_URL}/session/{session_uuid}/delete", headers=headers)
+```
+
+```typescript TypeScript
+await fetch(`${BASE_URL}/session/${sessionUuid}/delete`, { method: "POST", headers });
+```
+
+```bash cURL
+curl -X POST https://api.chat.powabase.ai/api/v1/session/$SESSION_UUID/delete \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY"
+```
+
+</CodeGroup>
+
+```json Response
+{"success": true}
+```
+
+An unknown session answers `422` in the [bulk delete format](/chat/limits-and-errors#bulk-deletes).
+
+### POST /api/v1/sessions/delete
+
+Delete several sessions.
+
+<ParamField body="uuids" type="string[]" required>
+The sessions' `uuid`s, at most 1,000. A uuid sent twice is not reported as an error.
+</ParamField>
+
+<CodeGroup>
+
+```python Python
+res = requests.post(
+    f"{BASE_URL}/sessions/delete", headers=headers, json={"uuids": [session_a, session_b]}
+)
+if res.status_code == 422:
+    print("Not deleted:", res.json())
+```
+
+```typescript TypeScript
+const res = await fetch(`${BASE_URL}/sessions/delete`, {
+  method: "POST",
+  headers,
+  body: JSON.stringify({ uuids: [sessionA, sessionB] }),
+});
+if (res.status === 422) console.log("Not deleted:", await res.json());
+```
+
+```bash cURL
+curl -X POST https://api.chat.powabase.ai/api/v1/sessions/delete \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"uuids": ["3d6f0a8b-1c2e-4f5a-9b7c-8d9e0f1a2b3c", "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d"]}'
+```
+
+</CodeGroup>
+
+The response is `{"success": true}`, or `422` with the ids that could not be deleted. The others were deleted. See [Bulk deletes](/chat/limits-and-errors#bulk-deletes).
+
+## Messages
+
+### POST /api/v1/session/\{uuid\}/message/non-stream
+
+Send a message and wait for the whole answer. The session must have been created through the API; any other session answers `404`.
+
+<ParamField path="uuid" type="string" required>
+The session's `uuid`.
+</ParamField>
+
+<ParamField body="query" type="string" required>
+The visitor's message, 1 to 4,000 characters.
+</ParamField>
+
+<ParamField body="client_message_id" type="string">
+A UUID you choose for this message, so that a retry is not answered twice. See [Retries](/chat/messages-and-streaming#retries).
+</ParamField>
+
+<ParamField body="session_document_uuids" type="string[]">
+Uploaded files to send with the message, at most 3. See [Session documents](/chat/api/session-documents#send-documents-with-a-message).
+</ParamField>
+
+<CodeGroup>
+
+```python Python
+import uuid
+
+answer = requests.post(
+    f"{BASE_URL}/session/{session_uuid}/message/non-stream",
+    headers=headers,
+    json={"query": "Do you ship to Canada?", "client_message_id": str(uuid.uuid4())},
+    timeout=300,
+).json()
+```
+
+```typescript TypeScript
+const answer = await (
+  await fetch(`${BASE_URL}/session/${sessionUuid}/message/non-stream`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ query: "Do you ship to Canada?", client_message_id: crypto.randomUUID() }),
+  })
+).json();
+```
+
+```bash cURL
+curl -X POST https://api.chat.powabase.ai/api/v1/session/$SESSION_UUID/message/non-stream \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"query": "Do you ship to Canada?", "client_message_id": "5b3a1c9e-2f4d-4e8a-a6b7-0c1d2e3f4a5b"}'
+```
+
+</CodeGroup>
+
+```json Response
+{"response": "Yes, we ship to Canada. Delivery takes 5 to 7 business days."}
+```
+
+If the answer takes longer than the time limit, the route answers `502`. If a person has taken over the conversation, it answers `{"response": "", "status": "live_chat", "error": "A person is answering this conversation"}`. See [Messages and streaming](/chat/messages-and-streaming).
+
+### POST /api/v1/session/\{uuid\}/message/stream
+
+Send a message and receive the answer as plain text chunks while it is written. The response's content type is `text/event-stream`, but the chunks are the answer's text itself, with no event framing. A refusal, such as running out of credits, streams as text with HTTP `200`. See [Streamed answers](/chat/messages-and-streaming#streamed-answers).
+
+<ParamField path="uuid" type="string" required>
+The session's `uuid`.
+</ParamField>
+
+<ParamField body="query" type="string" required>
+The visitor's message, 1 to 4,000 characters.
+</ParamField>
+
+<ParamField body="client_message_id" type="string">
+A UUID you choose for this message. A retry with the same one streams `This message was already sent`.
+</ParamField>
+
+<ParamField body="session_document_uuids" type="string[]">
+Uploaded files to send with the message, at most 3. See [Session documents](/chat/api/session-documents#send-documents-with-a-message).
+</ParamField>
+
+<CodeGroup>
+
+```python Python
+with requests.post(
+    f"{BASE_URL}/session/{session_uuid}/message/stream",
+    headers=headers,
+    json={"query": "Summarise your refund policy", "client_message_id": str(uuid.uuid4())},
+    stream=True,
+    timeout=300,
+) as res:
+    res.encoding = "utf-8"
+    answer = "".join(res.iter_content(chunk_size=None, decode_unicode=True))
+```
+
+```typescript TypeScript
+const res = await fetch(`${BASE_URL}/session/${sessionUuid}/message/stream`, {
+  method: "POST",
+  headers,
+  body: JSON.stringify({ query: "Summarise your refund policy", client_message_id: crypto.randomUUID() }),
+});
+const reader = res.body!.getReader();
+const decoder = new TextDecoder();
+let answer = "";
+for (;;) {
+  const { done, value } = await reader.read();
+  if (done) break;
+  answer += decoder.decode(value, { stream: true });
+}
+```
+
+```bash cURL
+curl -N -X POST https://api.chat.powabase.ai/api/v1/session/$SESSION_UUID/message/stream \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"query": "Summarise your refund policy"}'
+```
+
+</CodeGroup>
+
+```text Response
+Our refund policy lets you return any item within 30 days...
+```
+
+### POST /api/v1/session/\{uuid\}/message/stream/direct-function-response
+
+The same as `/message/stream` above, with the same body and response. The chatbot's agents always write the answer from their functions' results, so a function's output is never returned as the answer itself.
+
+### GET /api/v1/session/\{uuid\}/messages
+
+List a session's messages, oldest first. Each entry is one exchange: a visitor's message and the answer that followed it.
+
+<ParamField path="uuid" type="string" required>
+The session's `uuid`.
+</ParamField>
+
+<CodeGroup>
+
+```python Python
+messages = requests.get(f"{BASE_URL}/session/{session_uuid}/messages", headers=headers).json()
+```
+
+```typescript TypeScript
+const messages = await (await fetch(`${BASE_URL}/session/${sessionUuid}/messages`, { headers })).json();
+```
+
+```bash cURL
+curl https://api.chat.powabase.ai/api/v1/session/$SESSION_UUID/messages \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY"
+```
+
+</CodeGroup>
+
+```json Response
+[
+  {
+    "uuid": "c2d3e4f5-a6b7-4c8d-9e0f-1a2b3c4d5e6f",
+    "query": "Do you ship to Canada?",
+    "response": "Yes, we ship to Canada. Delivery takes 5 to 7 business days.",
+    "finish_reason": "stop",
+    "created_at": "2026-12-04T08:31:05.000000+00:00",
+    "cite_data_json": [
+      {
+        "key": "1",
+        "source_id": "5e6f7a8b-9c0d-4e1f-a2b3-c4d5e6f7a8b9",
+        "kind": "url",
+        "title": "Shipping policy",
+        "url": "https://www.example.com/shipping",
+        "pages": [],
+        "snippet": "We ship to the United States, Canada and Mexico. Delivery to Canada takes 5 to 7 business days."
+      }
+    ],
+    "session_documents": []
+  }
+]
+```
+
+| Field | Description |
+|---|---|
+| `uuid` | The exchange's id. Use it to delete the exchange. |
+| `query` | The visitor's message. |
+| `response` | The answer, or `""` when there is none yet. |
+| `finish_reason` | `stop` for a complete answer, `error` for a failed one, `streaming` while it is being written, and `null` when the message has no answer. |
+| `created_at` | When the visitor's message was sent. |
+| `cite_data_json` | The sources the answer cited. See [Citations](#citations). |
+| `session_documents` | The [session documents](/chat/api/session-documents) sent with the message, each as `uuid` and `file_name`. An empty list when there are none. |
+
+#### Citations
+
+Each entry of `cite_data_json` is one source the answer cited:
+
+| Field | Description |
+|---|---|
+| `key` | The citation's marker number in the answer text, as a string. |
+| `source_id` | The cited data source's `uuid`. |
+| `kind` | `file`, `url` or `qa`. These are the citation's own values: they differ from a data source's `type` (`upload`, `table`, `url`, `qa`). |
+| `title` | The source's title. |
+| `url` | The source's reference link, else its URL. Can be `null`. |
+| `pages` | The cited page numbers, at most 50. |
+| `snippet` | An excerpt of the cited text, up to 300 characters. |
+| `download` | Only on cited files, and only when the chatbot lets visitors open source files: a download link bound to this session. |
+
+Sources with citing turned off are never cited.
+
+### GET /api/v1/session/\{uuid\}/messages/plain-text
+
+Get the session's transcript as plain text (`text/plain`). Each visitor message is a `User:` line, each answer an `AI Agent <agent name>:` line, and each reply from a person a `Human Agent:` line. A blank line follows each exchange.
+
+<ParamField path="uuid" type="string" required>
+The session's `uuid`.
+</ParamField>
+
+<CodeGroup>
+
+```python Python
+transcript = requests.get(
+    f"{BASE_URL}/session/{session_uuid}/messages/plain-text", headers=headers
+).text
+```
+
+```typescript TypeScript
+const transcript = await (
+  await fetch(`${BASE_URL}/session/${sessionUuid}/messages/plain-text`, { headers })
+).text();
+```
+
+```bash cURL
+curl https://api.chat.powabase.ai/api/v1/session/$SESSION_UUID/messages/plain-text \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY"
+```
+
+</CodeGroup>
+
+```text Response
+User: Do you ship to Canada?
+AI Agent Support: Yes, we ship to Canada. Delivery takes 5 to 7 business days.
+
+User: Can I talk to someone?
+Human Agent: Hi, this is Sam. How can I help?
+
+```
+
+### POST /api/v1/message/\{uuid\}/delete
+
+Delete one exchange: the visitor's message and the answer that followed it. Use the `uuid` that `GET /api/v1/session/{uuid}/messages` lists.
+
+<ParamField path="uuid" type="string" required>
+The exchange's `uuid`.
+</ParamField>
+
+<CodeGroup>
+
+```python Python
+requests.post(f"{BASE_URL}/message/{message_uuid}/delete", headers=headers)
+```
+
+```typescript TypeScript
+await fetch(`${BASE_URL}/message/${messageUuid}/delete`, { method: "POST", headers });
+```
+
+```bash cURL
+curl -X POST https://api.chat.powabase.ai/api/v1/message/$MESSAGE_UUID/delete \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY"
+```
+
+</CodeGroup>
+
+```json Response
+{"success": true}
+```
+
+A deleted exchange is gone from the session's messages, transcript and exports, and the session's next answer no longer sees it. What it cost stays charged. If the session's title was taken from the deleted message, the title becomes the first remaining visitor message. Any other title is kept.
+
+While the session is writing an answer, deletes are refused with `422` until it is done. An unknown exchange also answers `422`. See [Bulk deletes](/chat/limits-and-errors#bulk-deletes).
+
+### POST /api/v1/messages/delete
+
+Delete several exchanges.
+
+<ParamField body="uuids" type="string[]" required>
+The exchanges' `uuid`s, at most 1,000. A uuid sent twice is not reported as an error.
+</ParamField>
+
+<CodeGroup>
+
+```python Python
+res = requests.post(
+    f"{BASE_URL}/messages/delete", headers=headers, json={"uuids": [message_a, message_b]}
+)
+```
+
+```typescript TypeScript
+const res = await fetch(`${BASE_URL}/messages/delete`, {
+  method: "POST",
+  headers,
+  body: JSON.stringify({ uuids: [messageA, messageB] }),
+});
+```
+
+```bash cURL
+curl -X POST https://api.chat.powabase.ai/api/v1/messages/delete \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"uuids": ["c2d3e4f5-a6b7-4c8d-9e0f-1a2b3c4d5e6f"]}'
+```
+
+</CodeGroup>
+
+The response is `{"success": true}`, or `422` with the ids that could not be deleted. The others were deleted.

@@ -1,0 +1,182 @@
+---
+title: "Source tags"
+description: "Group a chatbot's data sources with named, coloured tags: list, create, update and delete them."
+icon: "tags"
+---
+
+A source tag groups some of a chatbot's [data sources](/chat/api/data-sources). Tags belong to one chatbot. The examples use `BASE_URL` and `headers` from [Authentication](/chat/authentication#set-up-a-client).
+
+## The tag object
+
+```json
+{
+  "uuid": "b1c2d3e4-f5a6-4b7c-8d9e-0f1a2b3c4d5e",
+  "name": "Policies",
+  "color": "blue",
+  "created_at": "2026-12-05T14:00:00.000000+00:00",
+  "modified_at": "2026-12-05T14:00:00.000000+00:00",
+  "data_source_uuids": ["5e6f7a8b-9c0d-4e1f-a2b3-c4d5e6f7a8b9"]
+}
+```
+
+- `name`: 1 to 40 characters, unique in the chatbot in any case. A name the chatbot already has answers `400`.
+- `color`: one of the eight tag colours, `gray`, `red`, `orange`, `yellow`, `green`, `teal`, `blue` or `purple`. You can send a colour name or a hex colour such as `#3b82f6`; a hex colour is stored as the nearest tag colour and returned by name.
+- `data_source_uuids`: the tagged sources, oldest first.
+
+### GET /api/v1/chatbot/\{uuid\}/source-tags
+
+List a chatbot's tags.
+
+<ParamField path="uuid" type="string" required>
+The chatbot's `uuid`.
+</ParamField>
+
+<CodeGroup>
+
+```python Python
+tags = requests.get(f"{BASE_URL}/chatbot/{chatbot_uuid}/source-tags", headers=headers).json()
+```
+
+```typescript TypeScript
+const tags = await (await fetch(`${BASE_URL}/chatbot/${chatbotUuid}/source-tags`, { headers })).json();
+```
+
+```bash cURL
+curl https://api.chat.powabase.ai/api/v1/chatbot/$CHATBOT_UUID/source-tags \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY"
+```
+
+</CodeGroup>
+
+The response is a list of [tag objects](#the-tag-object).
+
+### POST /api/v1/chatbot/\{uuid\}/source-tag/create
+
+Create a tag, and optionally tag sources with it.
+
+<ParamField path="uuid" type="string" required>
+The chatbot's `uuid`.
+</ParamField>
+
+<ParamField body="name" type="string" required>
+The tag's name, 1 to 40 characters.
+</ParamField>
+
+<ParamField body="color" type="string" required>
+A tag colour name or a hex colour.
+</ParamField>
+
+<ParamField body="data_source_uuids" type="string[]">
+The sources to tag, at most 500. Ids that are not this chatbot's sources are ignored.
+</ParamField>
+
+<CodeGroup>
+
+```python Python
+tag = requests.post(
+    f"{BASE_URL}/chatbot/{chatbot_uuid}/source-tag/create",
+    headers=headers,
+    json={"name": "Policies", "color": "#3b82f6", "data_source_uuids": [source_uuid]},
+).json()
+```
+
+```typescript TypeScript
+const tag = await (
+  await fetch(`${BASE_URL}/chatbot/${chatbotUuid}/source-tag/create`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ name: "Policies", color: "#3b82f6", data_source_uuids: [sourceUuid] }),
+  })
+).json();
+```
+
+```bash cURL
+curl -X POST https://api.chat.powabase.ai/api/v1/chatbot/$CHATBOT_UUID/source-tag/create \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"name": "Policies", "color": "#3b82f6", "data_source_uuids": ["5e6f7a8b-9c0d-4e1f-a2b3-c4d5e6f7a8b9"]}'
+```
+
+</CodeGroup>
+
+The response is the new [tag object](#the-tag-object), with `color` `blue`.
+
+### POST /api/v1/source-tag/\{uuid\}/update
+
+Change a tag. Send at least one of `name`, `color` and `data_source_uuids`.
+
+<ParamField path="uuid" type="string" required>
+The tag's `uuid`.
+</ParamField>
+
+<ParamField body="name" type="string">
+A new name, 1 to 40 characters.
+</ParamField>
+
+<ParamField body="color" type="string">
+A tag colour name or a hex colour.
+</ParamField>
+
+<ParamField body="data_source_uuids" type="string[]">
+The tag's sources, at most 500. A non-empty list replaces the tag's sources: sources not in it are untagged. An empty list leaves them as they are. Ids that are not this chatbot's sources are ignored, but if none of the ids is one of the chatbot's sources, the route answers `400` with `{"error": "no valid data source uuids"}` and changes nothing, not even the name.
+</ParamField>
+
+<CodeGroup>
+
+```python Python
+tag = requests.post(
+    f"{BASE_URL}/source-tag/{tag_uuid}/update",
+    headers=headers,
+    json={"name": "Store policies", "data_source_uuids": [source_a, source_b]},
+).json()
+```
+
+```typescript TypeScript
+const tag = await (
+  await fetch(`${BASE_URL}/source-tag/${tagUuid}/update`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ name: "Store policies", data_source_uuids: [sourceA, sourceB] }),
+  })
+).json();
+```
+
+```bash cURL
+curl -X POST https://api.chat.powabase.ai/api/v1/source-tag/$TAG_UUID/update \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"name": "Store policies"}'
+```
+
+</CodeGroup>
+
+The response is the updated [tag object](#the-tag-object).
+
+### POST /api/v1/source-tag/\{uuid\}/delete
+
+Delete a tag. Its sources stay; only the tag is removed. The route also accepts `DELETE`.
+
+<ParamField path="uuid" type="string" required>
+The tag's `uuid`.
+</ParamField>
+
+<CodeGroup>
+
+```python Python
+requests.post(f"{BASE_URL}/source-tag/{tag_uuid}/delete", headers=headers)
+```
+
+```typescript TypeScript
+await fetch(`${BASE_URL}/source-tag/${tagUuid}/delete`, { method: "POST", headers });
+```
+
+```bash cURL
+curl -X POST https://api.chat.powabase.ai/api/v1/source-tag/$TAG_UUID/delete \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY"
+```
+
+</CodeGroup>
+
+```json Response
+{"success": true}
+```

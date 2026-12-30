@@ -1,0 +1,457 @@
+---
+title: "Data sources"
+description: "Add files, web pages and Q&A to a chatbot's knowledge; list, update, download, re-scrape and delete its sources."
+icon: "file-lines"
+---
+
+A data source is one piece of a chatbot's knowledge: an uploaded file, a web page, or a question and its answer. A new source is indexed in the background; poll the list to see when it is ready. The examples use `BASE_URL` and `headers` from [Authentication](/chat/authentication#set-up-a-client).
+
+## The source object
+
+```json
+{
+  "uuid": "5e6f7a8b-9c0d-4e1f-a2b3-c4d5e6f7a8b9",
+  "title": "Shipping policy",
+  "type": "url",
+  "status": "success",
+  "created_at": "2026-12-02T11:20:00.000000+00:00",
+  "modified_at": "2026-12-02T11:21:30.000000+00:00",
+  "file_name": "https://www.example.com/shipping",
+  "file_size": 18234,
+  "tokens": 4120,
+  "meta_json": "{\"reference_source_link\": \"\", \"enable_citing\": true, \"url\": \"https://www.example.com/shipping\"}"
+}
+```
+
+| Field | Description |
+|---|---|
+| `type` | `upload` (a file), `table` (a `.csv`, `.xls` or `.xlsx` file), `url` (a web page) or `qa` (a question and answer). |
+| `status` | Where the source is in training. See [Statuses](#statuses). |
+| `file_name` | The uploaded file's name, or the page's URL. |
+| `file_size` | The source's size in bytes. |
+| `tokens` | The source's size in tokens. `0` until the source is indexed. |
+| `meta_json` | A JSON **string** with `reference_source_link` and `enable_citing`, the page's `url` for a web page, and the `question` and `answer` of a Q&A source (its first pair, when it has several). |
+
+## Statuses
+
+A source moves through these statuses as it is trained:
+
+| `status` | Meaning |
+|---|---|
+| `await` | Waiting to start. |
+| `queued` | Started: the file is being uploaded for processing. |
+| `downloading` | The page is being fetched. |
+| `extracting` | The text is being read. |
+| `embedding` | Being indexed. |
+| `success` | Ready. A web page being re-scraped stays `success`: its current text is used until the new one is ready. |
+| `error:storage` | Stopped: your plan's storage is full. |
+| `error:token` | Stopped: over your plan's training tokens. |
+| `error:download` | The page could not be fetched. |
+| `error:extraction` | No text could be read from it. |
+| `fail` | Failed for another reason. |
+
+## Add sources
+
+### POST /api/v1/chatbot/\{uuid\}/data-source/upload
+
+Upload one file as a multipart form. The same file types, file size limit and storage limit apply as in the app.
+
+<ParamField path="uuid" type="string" required>
+The chatbot's `uuid`.
+</ParamField>
+
+<ParamField body="file" type="file" required>
+The file. One file per request.
+</ParamField>
+
+<ParamField body="title" type="string">
+The source's title, at most 300 characters. Without one, the file's name is used.
+</ParamField>
+
+<ParamField body="reference_source_link" type="string">
+A link shown when an answer cites this source.
+</ParamField>
+
+<ParamField body="enable_citing" type="string">
+`true` or `false`: whether answers may cite this source.
+</ParamField>
+
+<ParamField body="tokens_per_chunk" type="string">
+Accepted and not used: chunking is set per chatbot.
+</ParamField>
+
+<ParamField body="table_format" type="string">
+`column_header` or `row_column_header`. Accepted and not used: chunking is set per chatbot.
+</ParamField>
+
+<CodeGroup>
+
+```python Python
+with open("returns.pdf", "rb") as f:
+    source = requests.post(
+        f"{BASE_URL}/chatbot/{chatbot_uuid}/data-source/upload",
+        headers=headers,
+        files={"file": ("returns.pdf", f, "application/pdf")},
+        data={"title": "Returns policy", "enable_citing": "true"},
+    ).json()
+```
+
+```typescript TypeScript
+import { readFile } from "node:fs/promises";
+
+const form = new FormData();
+form.append("file", new Blob([await readFile("returns.pdf")], { type: "application/pdf" }), "returns.pdf");
+form.append("title", "Returns policy");
+form.append("enable_citing", "true");
+
+// Let fetch set the multipart Content-Type: send only the Authorization header.
+const source = await (
+  await fetch(`${BASE_URL}/chatbot/${chatbotUuid}/data-source/upload`, {
+    method: "POST",
+    headers: { Authorization: headers.Authorization },
+    body: form,
+  })
+).json();
+```
+
+```bash cURL
+curl -X POST https://api.chat.powabase.ai/api/v1/chatbot/$CHATBOT_UUID/data-source/upload \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY" \
+  -F "file=@returns.pdf" \
+  -F "title=Returns policy" \
+  -F "enable_citing=true"
+```
+
+</CodeGroup>
+
+The response is the new [source object](#the-source-object).
+
+| Status | When |
+|---|---|
+| `400` | The file was not added, for example because its type is not accepted. The error text says why. |
+| `402` | The file would go past your plan's storage. |
+| `409` | The file is already in the chatbot. |
+| `411` | The request has no `Content-Length` header. |
+| `413` | The request is larger than the file size limit (a request may be at most the limit plus 1 MiB). |
+| `429` | The key already has 3 uploads in progress. |
+
+The key, API access, the chatbot and the request size are checked before the file is read, so a refused upload fails fast.
+
+### POST /api/v1/chatbot/\{uuid\}/data-source/url
+
+Add a web page. Its text is fetched and indexed in the background.
+
+<ParamField path="uuid" type="string" required>
+The chatbot's `uuid`.
+</ParamField>
+
+<ParamField body="url" type="string" required>
+The page's URL, at most 2,000 characters.
+</ParamField>
+
+<CodeGroup>
+
+```python Python
+source = requests.post(
+    f"{BASE_URL}/chatbot/{chatbot_uuid}/data-source/url",
+    headers=headers,
+    json={"url": "https://www.example.com/shipping"},
+).json()
+```
+
+```typescript TypeScript
+const source = await (
+  await fetch(`${BASE_URL}/chatbot/${chatbotUuid}/data-source/url`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ url: "https://www.example.com/shipping" }),
+  })
+).json();
+```
+
+```bash cURL
+curl -X POST https://api.chat.powabase.ai/api/v1/chatbot/$CHATBOT_UUID/data-source/url \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"url": "https://www.example.com/shipping"}'
+```
+
+</CodeGroup>
+
+The response is the new [source object](#the-source-object). A URL that cannot be added answers `400` with the reason. If adding web pages is not available on your account, the route answers `403`.
+
+### POST /api/v1/chatbot/\{uuid\}/data-source/qa
+
+Add a question and its answer.
+
+<ParamField path="uuid" type="string" required>
+The chatbot's `uuid`.
+</ParamField>
+
+<ParamField body="question" type="string" required>
+The question, at most 1,000 characters.
+</ParamField>
+
+<ParamField body="answer" type="string" required>
+The answer, at most 10,000 characters.
+</ParamField>
+
+<CodeGroup>
+
+```python Python
+source = requests.post(
+    f"{BASE_URL}/chatbot/{chatbot_uuid}/data-source/qa",
+    headers=headers,
+    json={"question": "Do you ship to Canada?", "answer": "Yes, in 5 to 7 business days."},
+).json()
+```
+
+```typescript TypeScript
+const source = await (
+  await fetch(`${BASE_URL}/chatbot/${chatbotUuid}/data-source/qa`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ question: "Do you ship to Canada?", answer: "Yes, in 5 to 7 business days." }),
+  })
+).json();
+```
+
+```bash cURL
+curl -X POST https://api.chat.powabase.ai/api/v1/chatbot/$CHATBOT_UUID/data-source/qa \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"question": "Do you ship to Canada?", "answer": "Yes, in 5 to 7 business days."}'
+```
+
+</CodeGroup>
+
+The response is the new [source object](#the-source-object), with `type` `qa`.
+
+## Read and change sources
+
+### GET /api/v1/chatbot/\{uuid\}/data-sources
+
+List a chatbot's sources, oldest first.
+
+<ParamField path="uuid" type="string" required>
+The chatbot's `uuid`.
+</ParamField>
+
+<CodeGroup>
+
+```python Python
+sources = requests.get(f"{BASE_URL}/chatbot/{chatbot_uuid}/data-sources", headers=headers).json()
+```
+
+```typescript TypeScript
+const sources = await (await fetch(`${BASE_URL}/chatbot/${chatbotUuid}/data-sources`, { headers })).json();
+```
+
+```bash cURL
+curl https://api.chat.powabase.ai/api/v1/chatbot/$CHATBOT_UUID/data-sources \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY"
+```
+
+</CodeGroup>
+
+The response is a list of [source objects](#the-source-object).
+
+### POST /api/v1/data-source/\{uuid\}/update
+
+Change a source's title or whether answers may cite it. Send at least one of the two.
+
+<ParamField path="uuid" type="string" required>
+The source's `uuid`.
+</ParamField>
+
+<ParamField body="title" type="string">
+The new title.
+</ParamField>
+
+<ParamField body="enable_citing" type="boolean">
+Whether answers may cite this source.
+</ParamField>
+
+<CodeGroup>
+
+```python Python
+source = requests.post(
+    f"{BASE_URL}/data-source/{source_uuid}/update",
+    headers=headers,
+    json={"title": "Shipping policy (2027)", "enable_citing": True},
+).json()
+```
+
+```typescript TypeScript
+const source = await (
+  await fetch(`${BASE_URL}/data-source/${sourceUuid}/update`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ title: "Shipping policy (2027)", enable_citing: true }),
+  })
+).json();
+```
+
+```bash cURL
+curl -X POST https://api.chat.powabase.ai/api/v1/data-source/$SOURCE_UUID/update \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"title": "Shipping policy (2027)", "enable_citing": true}'
+```
+
+</CodeGroup>
+
+The response is the updated [source object](#the-source-object).
+
+### POST /api/v1/data-sources/download
+
+Download sources. One file comes back as it is; several sources, or files with Q&A, come back as a zip; Q&A sources alone come back as text. The file name is in the `Content-Disposition` header.
+
+<ParamField body="uuids" type="string[]" required>
+The sources' `uuid`s, 1 to 500. They must all belong to one chatbot, otherwise `400`.
+</ParamField>
+
+Web pages have no file to download. A list with nothing that can be downloaded answers `400`.
+
+<CodeGroup>
+
+```python Python
+res = requests.post(
+    f"{BASE_URL}/data-sources/download", headers=headers, json={"uuids": [source_uuid]}
+)
+with open("download", "wb") as f:
+    f.write(res.content)
+```
+
+```typescript TypeScript
+const res = await fetch(`${BASE_URL}/data-sources/download`, {
+  method: "POST",
+  headers,
+  body: JSON.stringify({ uuids: [sourceUuid] }),
+});
+const bytes = new Uint8Array(await res.arrayBuffer());
+```
+
+```bash cURL
+curl -X POST https://api.chat.powabase.ai/api/v1/data-sources/download \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"uuids": ["5e6f7a8b-9c0d-4e1f-a2b3-c4d5e6f7a8b9"]}' \
+  -OJ
+```
+
+</CodeGroup>
+
+### POST /api/v1/data-sources/url/re-scrape
+
+Fetch web pages again and re-index them. While a page is re-scraped, its status stays `success` and its current text is used until the new one is ready.
+
+<ParamField body="uuids" type="string[]" required>
+The sources' `uuid`s, 1 to 500. Only web page sources that have finished training, successfully or not, can be re-scraped.
+</ParamField>
+
+<CodeGroup>
+
+```python Python
+results = requests.post(
+    f"{BASE_URL}/data-sources/url/re-scrape", headers=headers, json={"uuids": [source_uuid]}
+).json()
+```
+
+```typescript TypeScript
+const results = await (
+  await fetch(`${BASE_URL}/data-sources/url/re-scrape`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ uuids: [sourceUuid] }),
+  })
+).json();
+```
+
+```bash cURL
+curl -X POST https://api.chat.powabase.ai/api/v1/data-sources/url/re-scrape \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"uuids": ["5e6f7a8b-9c0d-4e1f-a2b3-c4d5e6f7a8b9"]}'
+```
+
+</CodeGroup>
+
+The response has one entry per id you sent, in order: a `status` for each page that is being re-scraped, or an `error` for each one that is not.
+
+```json Response
+[
+  {"uuid": "5e6f7a8b-9c0d-4e1f-a2b3-c4d5e6f7a8b9", "status": "restarted scraping"},
+  {"uuid": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d", "error": "data source is still training"}
+]
+```
+
+The errors are `invalid data source`, `data source is not a url` and `data source is still training`.
+
+## Delete sources
+
+A deleted source disappears from the API at once and is removed from the chatbot's knowledge in the background.
+
+### POST /api/v1/data-source/\{uuid\}/delete
+
+Delete one source.
+
+<ParamField path="uuid" type="string" required>
+The source's `uuid`.
+</ParamField>
+
+<CodeGroup>
+
+```python Python
+requests.post(f"{BASE_URL}/data-source/{source_uuid}/delete", headers=headers)
+```
+
+```typescript TypeScript
+await fetch(`${BASE_URL}/data-source/${sourceUuid}/delete`, { method: "POST", headers });
+```
+
+```bash cURL
+curl -X POST https://api.chat.powabase.ai/api/v1/data-source/$SOURCE_UUID/delete \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY"
+```
+
+</CodeGroup>
+
+```json Response
+{"success": true}
+```
+
+### POST /api/v1/data-sources/delete
+
+Delete several sources. Ids that are not the workspace's sources are ignored.
+
+<ParamField body="uuids" type="string[]" required>
+The sources' `uuid`s, 1 to 500.
+</ParamField>
+
+<CodeGroup>
+
+```python Python
+requests.post(f"{BASE_URL}/data-sources/delete", headers=headers, json={"uuids": [source_a, source_b]})
+```
+
+```typescript TypeScript
+await fetch(`${BASE_URL}/data-sources/delete`, {
+  method: "POST",
+  headers,
+  body: JSON.stringify({ uuids: [sourceA, sourceB] }),
+});
+```
+
+```bash cURL
+curl -X POST https://api.chat.powabase.ai/api/v1/data-sources/delete \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"uuids": ["5e6f7a8b-9c0d-4e1f-a2b3-c4d5e6f7a8b9"]}'
+```
+
+</CodeGroup>
+
+```json Response
+{"success": true}
+```

@@ -1,0 +1,382 @@
+---
+title: "Zapier and Make"
+description: "Subscribe automation hooks to a chatbot's collected data, poll for it, and send messages to a chatbot from Zapier or Make."
+icon: "bolt"
+---
+
+These routes connect a chatbot to automations in Zapier or Make. You can:
+
+- **Subscribe a hook URL** to the chatbot's collected data, so each conversation that collects every variable is sent to it.
+- **Poll** for the latest collected data.
+- **Send a message** to the chatbot and get the whole answer back.
+
+The Zapier and Make routes work the same way; only their paths and the unsubscribe message differ. Your plan must include the Zapier and Make integration, otherwise these routes answer `402`. Unsubscribing works without it, so you can remove hooks after a plan change.
+
+The examples use `BASE_URL` and `headers` from [Authentication](/chat/authentication#set-up-a-client).
+
+## Hooks
+
+A subscribed URL receives the chatbot's collected data as a `POST`, once a conversation has a value for every one of the chatbot's [variables](/chat/api/agents-and-functions#variables-and-labels). Conversations from every channel count, except test conversations in the app's preview.
+
+The body holds each variable's value by its name, then `session_uuid`, then the session's properties:
+
+```json
+{"email": "ann@example.com", "company": "Acme", "session_uuid": "3d6f0a8b-1c2e-4f5a-9b7c-8d9e0f1a2b3c", "domain": "shop.example.com", "origin": "widget-iframe"}
+```
+
+- `domain`: the host of the page the widget was on, when known.
+- `origin`: `widget-iframe` for the chat widget; `zapier` or `make` for a session that their message route started; otherwise the channel, such as `api`, `slack`, `whatsapp`, `telegram`, `messenger` or `instagram`.
+- Visitors' IP addresses are not sent.
+
+A hook that fails is tried again 30 seconds, 2 minutes and 8 minutes later. While any hook of the same event still fails, the others may receive it twice, so make your handler idempotent on `session_uuid`. A hook that answers `410` is removed.
+
+Hook URLs must use `https` and resolve to public addresses, otherwise subscribing answers `400`. Every call to a hook goes through the same check.
+
+### How hooks are stored
+
+Hooks are kept with the chatbot's Zapier integration in the app:
+
+- A chatbot without the integration is connected at its first subscription, as **Connect** in the app does. The integration counts as one of the chatbot's channels, and your plan's channel limit applies (`403`).
+- A chatbot has at most 20 hooks in all, including those of the Powabase Chat Zapier app. Past that, subscribing answers `409`.
+- Disconnecting Zapier in the app removes every hook.
+- Each unsubscribe route removes only the hooks its own subscribe route made.
+
+<Note>
+The Powabase Chat app in Zapier uses its own hooks, which receive a different event body: `{"id", "conversation_id", "channel", "values", "completed_at"}`. The routes on this page are separate from it.
+</Note>
+
+## Zapier
+
+### POST /api/v1/chatbot/\{uuid\}/zapier-subscribe
+
+Subscribe a hook URL to the chatbot's collected data.
+
+<ParamField path="uuid" type="string" required>
+The chatbot's `uuid`.
+</ParamField>
+
+<ParamField body="target_url" type="string" required>
+The hook's `https` URL, 10 to 2,000 characters.
+</ParamField>
+
+<CodeGroup>
+
+```python Python
+hook = requests.post(
+    f"{BASE_URL}/chatbot/{chatbot_uuid}/zapier-subscribe",
+    headers=headers,
+    json={"target_url": "https://hooks.example.com/catch/12345"},
+).json()
+hook_id = hook["hook_id"]
+```
+
+```typescript TypeScript
+const hook = await (
+  await fetch(`${BASE_URL}/chatbot/${chatbotUuid}/zapier-subscribe`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ target_url: "https://hooks.example.com/catch/12345" }),
+  })
+).json();
+const hookId = hook.hook_id;
+```
+
+```bash cURL
+curl -X POST https://api.chat.powabase.ai/api/v1/chatbot/$CHATBOT_UUID/zapier-subscribe \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"target_url": "https://hooks.example.com/catch/12345"}'
+```
+
+</CodeGroup>
+
+```json Response
+{"hook_id": "3f9a2b7c4d1e4f6a8b0c2d4e6f8a1b3c"}
+```
+
+The route answers `201` for a new subscription, and `200` with the same `hook_id` for a URL that is already subscribed.
+
+### POST /api/v1/chatbot/\{uuid\}/zapier-unsubscribe
+
+Remove a hook.
+
+<ParamField path="uuid" type="string" required>
+The chatbot's `uuid`.
+</ParamField>
+
+<ParamField body="hook_id" type="string" required>
+The `hook_id` that subscribing returned.
+</ParamField>
+
+<CodeGroup>
+
+```python Python
+requests.post(
+    f"{BASE_URL}/chatbot/{chatbot_uuid}/zapier-unsubscribe",
+    headers=headers,
+    json={"hook_id": hook_id},
+)
+```
+
+```typescript TypeScript
+await fetch(`${BASE_URL}/chatbot/${chatbotUuid}/zapier-unsubscribe`, {
+  method: "POST",
+  headers,
+  body: JSON.stringify({ hook_id: hookId }),
+});
+```
+
+```bash cURL
+curl -X POST https://api.chat.powabase.ai/api/v1/chatbot/$CHATBOT_UUID/zapier-unsubscribe \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"hook_id": "3f9a2b7c4d1e4f6a8b0c2d4e6f8a1b3c"}'
+```
+
+</CodeGroup>
+
+```json Response
+{"message": "Unsubscribed successfully"}
+```
+
+An unknown `hook_id` answers `400`.
+
+### GET /api/v1/chatbot/\{uuid\}/zapier/poll
+
+Get the latest collected data, newest first: at most 100 conversations that have a value for every variable, each in the [hook body](#hooks) shape. A chatbot without variables returns `[]`.
+
+<ParamField path="uuid" type="string" required>
+The chatbot's `uuid`.
+</ParamField>
+
+<CodeGroup>
+
+```python Python
+rows = requests.get(f"{BASE_URL}/chatbot/{chatbot_uuid}/zapier/poll", headers=headers).json()
+```
+
+```typescript TypeScript
+const rows = await (await fetch(`${BASE_URL}/chatbot/${chatbotUuid}/zapier/poll`, { headers })).json();
+```
+
+```bash cURL
+curl https://api.chat.powabase.ai/api/v1/chatbot/$CHATBOT_UUID/zapier/poll \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY"
+```
+
+</CodeGroup>
+
+```json Response
+[
+  {"email": "ann@example.com", "company": "Acme", "session_uuid": "3d6f0a8b-1c2e-4f5a-9b7c-8d9e0f1a2b3c", "domain": "shop.example.com", "origin": "widget-iframe"}
+]
+```
+
+### POST /api/v1/chatbot/\{uuid\}/zapier/message/create
+
+Send one message to the chatbot and wait for the whole answer, as [`/message/non-stream`](/chat/api/sessions-and-messages) does. Without `session_uuid`, the route starts a new session.
+
+<ParamField path="uuid" type="string" required>
+The chatbot's `uuid`.
+</ParamField>
+
+<ParamField body="query" type="string" required>
+The message, 1 to 4,000 characters.
+</ParamField>
+
+<ParamField body="session_uuid" type="string">
+A session to continue. It must be a session of this chatbot created through the API, otherwise `404`.
+</ParamField>
+
+<ParamField body="client_message_id" type="string">
+A UUID you choose for this message. See [Retries](/chat/messages-and-streaming#retries).
+</ParamField>
+
+<CodeGroup>
+
+```python Python
+answer = requests.post(
+    f"{BASE_URL}/chatbot/{chatbot_uuid}/zapier/message/create",
+    headers=headers,
+    json={"query": "Summarise the shipping policy"},
+    timeout=300,
+).json()
+session_uuid = answer["session_uuid"]
+```
+
+```typescript TypeScript
+const answer = await (
+  await fetch(`${BASE_URL}/chatbot/${chatbotUuid}/zapier/message/create`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ query: "Summarise the shipping policy" }),
+  })
+).json();
+```
+
+```bash cURL
+curl -X POST https://api.chat.powabase.ai/api/v1/chatbot/$CHATBOT_UUID/zapier/message/create \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"query": "Summarise the shipping policy"}'
+```
+
+</CodeGroup>
+
+```json Response
+{"response": "Orders ship within 2 business days...", "session_uuid": "3d6f0a8b-1c2e-4f5a-9b7c-8d9e0f1a2b3c"}
+```
+
+When a person has taken over the session, the answer is `{"response": "", "session_uuid": "...", "status": "live_chat", "error": "A person is answering this conversation"}`. A refused message, for example for credits, a limit or `429`, leaves no new session behind. If the answer takes longer than the [time limit](/chat/messages-and-streaming#time-limits), the route answers `502`.
+
+## Make
+
+The Make routes take the same bodies and return the same responses as the Zapier routes above.
+
+| Make route | Works as |
+|---|---|
+| `POST /api/v1/chatbot/{uuid}/make-app-subscribe` | `zapier-subscribe` |
+| `POST /api/v1/chatbot/{uuid}/make-app-unsubscribe` | `zapier-unsubscribe`, answering `{"message": "Unsubscribed from make.com successfully"}` |
+| `POST /api/v1/chatbot/{uuid}/make-app/message/create` | `zapier/message/create` |
+
+### POST /api/v1/chatbot/\{uuid\}/make-app-subscribe
+
+Subscribe a hook URL to the chatbot's collected data.
+
+<ParamField path="uuid" type="string" required>
+The chatbot's `uuid`.
+</ParamField>
+
+<ParamField body="target_url" type="string" required>
+The hook's `https` URL.
+</ParamField>
+
+<CodeGroup>
+
+```python Python
+hook = requests.post(
+    f"{BASE_URL}/chatbot/{chatbot_uuid}/make-app-subscribe",
+    headers=headers,
+    json={"target_url": "https://hook.example.com/abc123"},
+).json()
+```
+
+```typescript TypeScript
+const hook = await (
+  await fetch(`${BASE_URL}/chatbot/${chatbotUuid}/make-app-subscribe`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ target_url: "https://hook.example.com/abc123" }),
+  })
+).json();
+```
+
+```bash cURL
+curl -X POST https://api.chat.powabase.ai/api/v1/chatbot/$CHATBOT_UUID/make-app-subscribe \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"target_url": "https://hook.example.com/abc123"}'
+```
+
+</CodeGroup>
+
+```json Response
+{"hook_id": "7c2d9e1f0a3b4c5d8e6f1a2b3c4d5e6f"}
+```
+
+### POST /api/v1/chatbot/\{uuid\}/make-app-unsubscribe
+
+Remove a hook that `make-app-subscribe` made.
+
+<ParamField path="uuid" type="string" required>
+The chatbot's `uuid`.
+</ParamField>
+
+<ParamField body="hook_id" type="string" required>
+The `hook_id` that subscribing returned.
+</ParamField>
+
+<CodeGroup>
+
+```python Python
+requests.post(
+    f"{BASE_URL}/chatbot/{chatbot_uuid}/make-app-unsubscribe",
+    headers=headers,
+    json={"hook_id": hook_id},
+)
+```
+
+```typescript TypeScript
+await fetch(`${BASE_URL}/chatbot/${chatbotUuid}/make-app-unsubscribe`, {
+  method: "POST",
+  headers,
+  body: JSON.stringify({ hook_id: hookId }),
+});
+```
+
+```bash cURL
+curl -X POST https://api.chat.powabase.ai/api/v1/chatbot/$CHATBOT_UUID/make-app-unsubscribe \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"hook_id": "7c2d9e1f0a3b4c5d8e6f1a2b3c4d5e6f"}'
+```
+
+</CodeGroup>
+
+```json Response
+{"message": "Unsubscribed from make.com successfully"}
+```
+
+### POST /api/v1/chatbot/\{uuid\}/make-app/message/create
+
+Send one message to the chatbot and wait for the whole answer. The body and response are the same as [`zapier/message/create`](#zapier).
+
+<ParamField path="uuid" type="string" required>
+The chatbot's `uuid`.
+</ParamField>
+
+<ParamField body="query" type="string" required>
+The message, 1 to 4,000 characters.
+</ParamField>
+
+<ParamField body="session_uuid" type="string">
+A session to continue.
+</ParamField>
+
+<ParamField body="client_message_id" type="string">
+A UUID you choose for this message.
+</ParamField>
+
+<CodeGroup>
+
+```python Python
+answer = requests.post(
+    f"{BASE_URL}/chatbot/{chatbot_uuid}/make-app/message/create",
+    headers=headers,
+    json={"query": "Summarise the shipping policy"},
+    timeout=300,
+).json()
+```
+
+```typescript TypeScript
+const answer = await (
+  await fetch(`${BASE_URL}/chatbot/${chatbotUuid}/make-app/message/create`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ query: "Summarise the shipping policy" }),
+  })
+).json();
+```
+
+```bash cURL
+curl -X POST https://api.chat.powabase.ai/api/v1/chatbot/$CHATBOT_UUID/make-app/message/create \
+  -H "Authorization: Bearer $POWABASE_CHAT_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"query": "Summarise the shipping policy"}'
+```
+
+</CodeGroup>
+
+```json Response
+{"response": "Orders ship within 2 business days...", "session_uuid": "3d6f0a8b-1c2e-4f5a-9b7c-8d9e0f1a2b3c"}
+```
